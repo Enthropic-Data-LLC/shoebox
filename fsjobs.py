@@ -327,6 +327,31 @@ def without_id(text):
     return count + (person and not has_id)
 
 
+def _name_key(n):
+    return n.given, n.surname, n.prefix, n.suffix, n.note and n.note.text
+
+
+def _fact_key(f):
+    return f.type, f.value or "", f.date, f.place, f.map, f.note and f.note.text
+
+
+# What makes two entries the same. getmyancestors compares them as objects, so the same birth read
+# from two files counts as two.
+_SAME = {
+    "facts": _fact_key, "birthnames": _name_key, "nicknames": _name_key, "aka": _name_key, "married": _name_key,
+    "notes": lambda n: n.text, "memories": lambda m: (m.url, m.description),
+    "sources": lambda s: (s[0].fid or s[0].num, s[1]),
+}
+
+
+def _drop_copies(entry):
+    """Keep one of each identical event, name, note and so on. Entries that differ at all stay."""
+    for attr, key in _SAME.items():
+        items = getattr(entry, attr, None)
+        if items:
+            setattr(entry, attr, set({key(x): x for x in items}.values()))
+
+
 def merge(texts):
     """Combine getmyancestors GEDCOM texts, one person per FamilySearch ID.
 
@@ -380,6 +405,8 @@ def merge(texts):
             dst.notes |= src.notes or set()
             dst.sources |= src.sources or set()
             dst.sealing_spouse = src.sealing_spouse
+    for entry in (*tree.indi.values(), *tree.fam.values()):
+        _drop_copies(entry)
     tree.notes = sorted(tree.notes, key=lambda x: x.text)
     for i, n in enumerate(tree.notes):
         n.num = 1 if i == 0 else tree.notes[i - 1].num + (n.text != tree.notes[i - 1].text)

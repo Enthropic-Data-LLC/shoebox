@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Adding a FamilySearch download to your tree no longer repeats events and other names that were
+  already there. Adding another download also clears repeats made by earlier versions.
 - Adding a FamilySearch download to your tree no longer drops people when the tree file has blank
   lines. If people in the tree have no FamilySearch ID, Shoebox now says so and leaves the tree
   alone; before, all of them were folded into one person.

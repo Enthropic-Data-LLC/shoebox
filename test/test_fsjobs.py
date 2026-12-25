@@ -52,13 +52,27 @@ class FakeSearch:
         ids = [i for i in url.split("pids=")[1].split(",") if i in PEOPLE and i not in self.missing]
         if not ids:
             return None
-        out = {"persons": [], "childAndParentsRelationships": [], "relationships": []}
+        out = {"persons": [], "childAndParentsRelationships": [], "relationships": [],
+               "places": [{"id": "P1", "latitude": 44.26, "longitude": -72.57}]}
+
+        def name(kind, given, surname, preferred=False):
+            return {"preferred": preferred, "type": "http://gedcomx.org/" + kind, "attribution": {},
+                    "nameForms": [{"parts": [{"type": "http://gedcomx.org/Given", "value": given},
+                                             {"type": "http://gedcomx.org/Surname", "value": surname}]}]}
+
+        def fact(kind, date, value=None, why=None):
+            return {"type": "http://gedcomx.org/" + kind, "date": {"original": date}, **({"value": value} if value else {}),
+                    "place": {"original": "Barre, Washington, Vermont", "description": "#P1"},
+                    "attribution": {"changeMessage": why} if why else {}}
         for i in ids:
             given, surname = PEOPLE[i][0].split()
             out["persons"].append({"id": i, "living": False, "gender": {"type": "http://gedcomx.org/" + PEOPLE[i][1]},
-                "names": [{"preferred": True, "type": "http://gedcomx.org/BirthName", "attribution": {},
-                    "nameForms": [{"parts": [{"type": "http://gedcomx.org/Given", "value": given},
-                                             {"type": "http://gedcomx.org/Surname", "value": surname}]}]}]})
+                "names": [name("BirthName", given, surname, True), name("BirthName", given + " J", surname),
+                          name("AlsoKnownAs", given[:3], surname), name("MarriedName", given, "Newname"),
+                          name("Nickname", given[:2] + "y", "")],
+                "facts": [fact("Birth", "3 MAR 1900", why="From the parish book"), fact("Residence", "1930"),
+                          fact("Residence", "1940"), fact("Occupation", "1930", "Farmer"),
+                          {"type": "http://familysearch.org/v1/LifeSketch", "value": "A life of " + given, "attribution": {}}]})
         for child, (_, _, f, m) in PEOPLE.items():
             if f and {child, f, m} & set(ids):
                 out["childAndParentsRelationships"].append({"parent1": {"resourceId": f},
@@ -89,6 +103,22 @@ def families(ged):
         if re.match(r"0 @\w+@ FAM", rec):
             get = lambda tag: [ids.get(x) for x in re.findall(rf"(?m)^1 {tag} (\S+)", rec)]
             out[((get("HUSB") or [None])[0], (get("WIFE") or [None])[0])] = set(get("CHIL"))
+    return out
+
+
+def details(ged):
+    """{FamilySearch ID or couple: every event, name and note, in order} with notes spelled out, so
+    a lost or repeated one shows up whatever numbers the file uses."""
+    ids = dict(re.findall(r"(?ms)^0 (@I\d+@) INDI$.*?^1 _FSFTID (\S+)", ged))
+    notes = dict(re.findall(r"(?ms)^0 (@N\d+@) NOTE (.*?)(?=^0 )", ged))
+    out = {}
+    for rec in re.split(r"(?m)^(?=0 )", ged):
+        if not re.match(r"0 @[IF]\d+@ (INDI|FAM)", rec):
+            continue
+        rec = re.sub(r"@N\d+@", lambda m: notes[m[0]].strip(), rec)
+        who = re.search(r"(?m)^1 _FSFTID (\S+)", rec)
+        out[who and who[1]] = sorted(x.strip() for x in re.split(r"(?m)^(?=1 )", rec)[1:]
+                                     if not re.match(r"1 (FAMS|FAMC|HUSB|WIFE|CHIL)", x))
     return out
 
 
@@ -200,12 +230,33 @@ class MergeTest(SimulatedFamilySearch):
         self.assertEqual(fams[("GGGG-001", "GGGG-002")], {"FFFF-001"})
         self.assertEqual(fams[("FFFF-001", "MMMM-001")], {"CCCC-001", "CCCC-002"})
         self.assertEqual(len(fams), 2)
+        # and everyone has just what a single download of them all gives
+        self.assertEqual(details(job.result), details(self.download("CCCC-001", ascend=2)))
 
     def test_merging_a_tree_with_itself_changes_nobody(self):
         base = self.download("CCCC-001", ascend=2)
         again = fsjobs.merge([base, base])
         self.assertEqual(people(again), people(base))
         self.assertEqual(families(again), families(base))
+        self.assertEqual(details(again), details(base))
+        george = "\n".join(details(base)["CCCC-001"])
+        for kept in ("1 BIRT", "parish book", "LATI", "DATE 1930", "DATE 1940", "Farmer", "Geo ", "Newname", "NICK Gey", "A life of"):
+            self.assertIn(kept, george)
+
+    def test_merging_removes_copies_an_older_version_made(self):
+        base = self.download("CCCC-001", ascend=2)
+        doubled = re.sub(r"(?ms)(^1 (?:BIRT|RESI|MARR)\b.*?)(?=^[01] )", r"\1\1", base)
+        self.assertGreater(doubled.count("1 BIRT"), base.count("1 BIRT"))
+        self.assertEqual(details(fsjobs.merge([doubled])), details(base))
+
+    def test_events_that_differ_are_all_kept(self):
+        base = self.download("CCCC-001")
+        for old, new in (("3 MAR 1900", "4 MAR 1900"), ("Barre,", "Berlin,"), ("Farmer", "Baker"), ("parish book", "census")):
+            with self.subTest(new):
+                other = base.replace(old, new)
+                merged = details(fsjobs.merge([base, other]))["CCCC-001"]
+                want = set(details(base)["CCCC-001"]) | set(details(other)["CCCC-001"])
+                self.assertEqual(merged, sorted(want))
 
     def test_blank_lines_do_not_cut_the_tree_short(self):
         base = self.download("CCCC-001", ascend=2)
