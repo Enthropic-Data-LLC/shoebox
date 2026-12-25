@@ -57,9 +57,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
             raise ValueError("JSON expected")
         n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_BODY:
-            raise ValueError("Request too large")
-        return json.loads(self.rfile.read(n) or b"{}")
+        if not 0 <= n <= MAX_BODY:
+            raise ValueError("Bad request size")
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}")
+        except RecursionError:
+            raise ValueError("JSON nested too deeply") from None
+        if not isinstance(body, dict):
+            raise ValueError("A JSON object is expected")
+        for key in ("username", "password", "token"):
+            if not isinstance(body.get(key, ""), str):
+                raise ValueError(f"{key} must be text")
+        return body
 
     # ----- routing -----
     def do_GET(self):

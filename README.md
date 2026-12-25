@@ -189,12 +189,15 @@ No build step: the page loads the ES modules directly.
 ## Development
 
 ```sh
-npm test                        # parser, matcher and server tests (Node + Python)
+npm test                        # parser, matcher, server and simulated FamilySearch tests
+npx playwright install chromium # once, for the browser tests
+npm run test:browser            # privacy and face tests in a real browser (a minute or more)
 python3 serve.py 8644           # a second copy on another port, with its own browser storage
 python3 tools/make_art.py img   # redraw the logo and the mock photos
 ```
 
-Tests use only the fictional sample tree. Please keep real family data out of the repository and
+Tests use only invented people, plus one public-domain NASA photo for the face test. Nothing in them
+goes online. The FamilySearch tests are skipped if getmyancestors isn't installed. Please keep real family data out of the repository and
 out of issues; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```

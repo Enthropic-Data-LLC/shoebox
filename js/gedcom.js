@@ -89,7 +89,7 @@ function parseLines(text) {
   for (const raw of lines) {
     const line = raw.replace(/^\s+/, '');
     if (!line) continue;
-    const m = line.match(/^(\d+)\s+(?:(@[^@]+@)\s+)?([A-Za-z0-9_]+)(?: (.*))?$/);
+    const m = line.match(/^(\d{1,2})\s+(?:(@[^@]+@)\s+)?([A-Za-z0-9_]+)(?: (.*))?$/);
     if (!m) continue;
     const level = +m[1];
     const node = { level, xref: m[2] || null, tag: m[3].toUpperCase(), value: m[4] ?? '', children: [] };
@@ -99,7 +99,10 @@ function parseLines(text) {
       continue;
     }
     while (stack.length > level + 1) stack.pop();
-    const parent = stack[level] || stack[stack.length - 1];
+    // Levels can skip in a damaged file: use the nearest line above that exists.
+    let up = Math.min(level, stack.length - 1);
+    while (up > 0 && !stack[up]) up--;
+    const parent = stack[up];
     parent.children.push(node);
     stack[level + 1] = node;
     stack.length = level + 2;

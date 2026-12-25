@@ -75,6 +75,35 @@ class ServerTest(unittest.TestCase):
         status, body = self.request("POST", "/api/fs/jobs", {"token": "nope", "ids": ["KWZX-123"]})
         self.assertEqual(status, 401)
 
+    def test_malformed_bodies_get_a_400(self):
+        login, jobs = "/api/fs/login", "/api/fs/jobs"
+        json_type = {"Content-Type": "application/json"}
+        cases = [(login, b) for b in (b"[]", b"5", b"null", b"{", b"\xff\xfe", b"[" * 100_000,
+                                      b'{"username": 5, "password": ["x"]}')]
+        cases += [("/api/fs/logout", b'{"token": []}'), (jobs, b'{"token": {}, "ids": ["KWZX-123"]}')]
+        for path, body in cases:
+            with self.subTest(body[:40]):
+                self.assertEqual(self.request("POST", path, body, json_type)[0], 400)
+
+    def test_malformed_job_options_get_a_400(self):
+        fsjobs._sessions["t"] = {"fs": types.SimpleNamespace(job=None), "used": time.time(), "job": None}
+        self.addCleanup(fsjobs._sessions.clear)
+        for extra in ({"ids": 5}, {"ids": [5]}, {"ids": "KWZX-123"}, {"ids": []}, {"ids": ["../../x"]},
+                      {"ids": ["KWZX-123"], "base": 5}):
+            with self.subTest(extra):
+                self.assertEqual(self.request("POST", "/api/fs/jobs", {"token": "t", **extra})[0], 400)
+
+    def test_bad_lengths_refused_at_once(self):
+        for length in ("-1", "abc", str(serve.MAX_BODY + 1)):
+            with self.subTest(length):
+                status, _ = self.request("POST", "/api/fs/login", b"", {"Content-Type": "application/json", "Content-Length": length})
+                self.assertEqual(status, 400)
+
+    def test_paths_outside_the_app_refused(self):
+        for path in ("/../serve.py/../../etc/passwd", "/..%2f..%2f..%2fetc/passwd", "/%2e%2e/%2e%2e/%2e%2e/etc/passwd"):
+            with self.subTest(path):
+                self.assertEqual(self.request("GET", path)[0], 404)
+
     def test_unknown_job(self):
         status, _ = self.request("GET", "/api/fs/jobs/nonexistent")
         self.assertEqual(status, 404)

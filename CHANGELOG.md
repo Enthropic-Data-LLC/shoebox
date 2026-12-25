@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Adding a FamilySearch download to your tree no longer drops people when the tree file has blank
+  lines. If people in the tree have no FamilySearch ID, Shoebox now says so and leaves the tree
+  alone; before, all of them were folded into one person.
+- A download whose FamilySearch login ends part-way now stops with a message instead of showing
+  "running" forever.
+- Damaged tree files and photo data no longer cause errors, and impossible photo dates are ignored.
+- The local server answers malformed requests with a clear error.
+- New tests: simulated FamilySearch, malformed input, and the page in a real browser.
 - An idle FamilySearch login, with its password, is now dropped after two hours; before, it stayed
   in memory until the next login. Finished downloads are dropped after an hour the same way.
 - Portraits linked in a tree file are no longer loaded from other websites unless you turn on

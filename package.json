@@ -6,6 +6,8 @@
   "private": true,
   "scripts": {
     "test": "node --test test/*.test.mjs && python3 -m unittest discover -s test",
+    "test:browser": "node --test --test-timeout=300000 test/browser/*.test.mjs",
+    "test:all": "npm test && npm run test:browser",
     "start": "python3 serve.py"
   },
   "keywords": [
@@ -29,5 +31,8 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
   }
 }

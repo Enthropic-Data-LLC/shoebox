@@ -182,13 +182,19 @@ def _int(v, lo, hi, default):
 
 def start(token, opts):
     s = _session(token)
-    ids = [i.strip().upper() for i in opts.get("ids", []) if i and i.strip()]
+    ids, base = opts.get("ids") or [], opts.get("base") or None
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids) or not isinstance(base, (str, type(None))):
+        raise ValueError("Give FamilySearch IDs as a list, and the tree as text")
+    ids = [i.strip().upper() for i in ids if i.strip()]
     bad = [i for i in ids if not FSID.match(i)]
     if not ids or bad:
         raise ValueError("Give FamilySearch IDs like KWZX-123" + (f" (not {', '.join(bad)})" if bad else ""))
-    base = opts.get("base") or None
     if base and "_FSFTID" not in base:
         raise ValueError("The tree that's loaded didn't come from FamilySearch, so it can't be combined")
+    lost = without_id(base) if base else 0
+    if lost:
+        raise ValueError(f"The tree that's loaded has {lost} {'person' if lost == 1 else 'people'} without a "
+                         "FamilySearch ID, who would be lost by combining. Download into a separate tree instead")
     o = {
         "ids": ids,
         "ascend": _int(opts.get("ascend"), 0, 10, 6),
@@ -235,6 +241,12 @@ def _run(s, job):
     except Cancelled:
         job.state = "cancelled"
         job.stage = "Cancelled"
+    except SystemExit:  # getmyancestors exits when FamilySearch wants a browser login
+        job.state = "error"
+        job.error = "FamilySearch ended the login. Please log in again"
+        with _lock:
+            for token in [t for t, x in _sessions.items() if x is s]:
+                del _sessions[token]
     except Exception as e:  # report, don't kill the server
         job.state = "error"
         job.error = f"{type(e).__name__}: {e}"
@@ -301,6 +313,20 @@ def crawl(fs, job):
     return out.getvalue()
 
 
+def without_id(text):
+    """How many people in a GEDCOM text have no FamilySearch ID. merge() goes by that ID, so it
+    would fold all of them into one person."""
+    count, person, has_id = 0, False, False
+    for line in text.splitlines():
+        words = line.split()
+        if words[:1] == ["0"]:
+            count += person and not has_id
+            person, has_id = words[2:3] == ["INDI"], False
+        elif words[:2] == ["1", "_FSFTID"] and len(words) > 2:
+            has_id = True
+    return count + (person and not has_id)
+
+
 def merge(texts):
     """Combine getmyancestors GEDCOM texts, one person per FamilySearch ID.
 
@@ -310,6 +336,8 @@ def merge(texts):
     tree = Tree()
     indi_counter = fam_counter = 0
     for text in texts:
+        # getmyancestors stops reading at a blank line, which would drop everyone after it.
+        text = "\n".join(line for line in text.splitlines() if line.strip()) + "\n"
         ged = Gedcom(io.StringIO(text), tree)
         for num in ged.indi:
             src = ged.indi[num]

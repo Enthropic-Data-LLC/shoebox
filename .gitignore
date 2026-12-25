@@ -9,6 +9,7 @@ node_modules/
 *.png
 *.heic
 !docs/*.png
+!test/fixtures/apollo11.jpg
 test/orig*
 
 # local tooling

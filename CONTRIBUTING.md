@@ -20,6 +20,8 @@ npm ci                              # face-model packages
 pip install -r requirements.txt     # optional, for FamilySearch downloads
 python3 serve.py 8644               # http://localhost:8644/
 npm test                            # must pass before a pull request
+npx playwright install chromium     # once, for the browser tests
+npm run test:browser                # if you changed the page; also runs on every pull request
 ```
 
 There's no build step: edit `js/`, `css/` or `index.html` and reload. Each port is a separate
@@ -30,7 +32,8 @@ main one.
 
 - **Small, focused pull requests**, each with a clear description of what changes for the user.
 - **Tests for behaviour changes**: parser and matcher tests go in `test/*.test.mjs` (Node's built-in
-  test runner), and server tests in `test/test_serve.py` (unittest). New fixture people must be invented.
+  test runner), server tests in `test/test_serve.py` and FamilySearch tests in `test/test_fsjobs.py`
+  (unittest, with FamilySearch simulated), and page tests in `test/browser/`. New fixture people must be invented.
 - **No new network calls from the page.** Everything the page loads comes from the local server.
   FamilySearch is the only outside service, and the user must start it.
 - **No new runtime dependencies** without discussion. The server uses only the Python standard

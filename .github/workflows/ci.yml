@@ -24,6 +24,22 @@ jobs:
       - name: Tests
         run: npm test
 
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Privacy and face tests
+        run: npm run test:browser
+
   container:
     runs-on: ubuntu-latest
     steps:
