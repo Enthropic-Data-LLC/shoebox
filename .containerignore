@@ -1,0 +1,10 @@
+# Keep family photos, trees, local packages and tooling out of the build context.
+.git/
+node_modules/
+test/
+tools/
+docs/
+*.ged
+*.log
+.playwright-mcp/
+__pycache__/

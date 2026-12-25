@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<title>Shoebox</title>
+<path d="M5 31 L12 8 L60 12 L57 31Z" fill="#d9ab73" stroke="#9c6b3c" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M12 8 L60 12" stroke="#f0cf9e" stroke-width="1.5"/>
+<rect x="5" y="27" width="53" height="7" fill="#6b4524"/>
+<g transform="rotate(-14 22 24)"><rect x="12" y="10" width="20" height="24" rx="1" fill="#fbf6ea" stroke="#cdbb98" stroke-width=".8"/>
+  <rect x="14.5" y="12.5" width="15" height="14" fill="#a88459"/><circle cx="22" cy="17.5" r="2.6" fill="#5e432b"/><path d="M17.5 26.5 q4.5 -7 9 0Z" fill="#5e432b"/></g>
+<g transform="rotate(9 42 22)"><rect x="32" y="8" width="20" height="24" rx="1" fill="#fbf6ea" stroke="#cdbb98" stroke-width=".8"/>
+  <rect x="34.5" y="10.5" width="15" height="14" fill="#c19b6c"/><path d="M34.5 22 l5 -6 l4 4 l3 -3 l3 5 v2.5 h-15Z" fill="#6f5339"/></g>
+<g transform="rotate(-3 30 26)"><rect x="22" y="14" width="18" height="20" rx="1" fill="#fffaf0" stroke="#cdbb98" stroke-width=".8"/>
+  <rect x="24.2" y="16.2" width="13.6" height="11.5" fill="#b89268"/><circle cx="28.5" cy="20" r="1.9" fill="#4b3522"/><circle cx="33.5" cy="20.4" r="1.7" fill="#4b3522"/>
+  <path d="M25.8 27.7 q2.7 -5 5.4 0Z M30.9 27.7 q2.6 -4.6 5.2 0Z" fill="#4b3522"/></g>
+<path d="M4 31 h55 v24 q0 3 -3 3 h-49 q-3 0 -3 -3Z" fill="#c8945a" stroke="#8c5b2e" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M4 31 h55 v5 h-55Z" fill="#b07c45"/>
+<rect x="21" y="41" width="21" height="10" rx="1.5" fill="#f4e6cc" stroke="#9c6b3c" stroke-width=".8"/>
+<path d="M24 44.5 h15 M24 47.5 h10" stroke="#9c6b3c" stroke-width="1" stroke-linecap="round"/>
+</svg>

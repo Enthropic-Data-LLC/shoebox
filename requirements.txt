@@ -1,0 +1,2 @@
+# Only needed for FamilySearch downloads; the rest of Shoebox runs on the Python standard library.
+getmyancestors==1.2.0

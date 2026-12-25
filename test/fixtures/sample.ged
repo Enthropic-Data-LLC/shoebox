@@ -1,0 +1,194 @@
+0 HEAD
+1 SOUR Shoebox
+2 NAME Shoebox sample tree (fictional)
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+1 NOTE Every person in this file is invented, for tests and demos.
+0 @I1@ INDI
+1 NAME Walter /Hollis/
+1 SEX M
+1 BIRT
+2 DATE 3 MAR 1868
+2 PLAC Montpelier, Washington, Vermont, USA
+3 MAP
+4 LATI N44.2601
+4 LONG W72.5754
+1 DEAT
+2 DATE 1941
+2 PLAC Barre, Washington, Vermont, USA
+1 FAMS @F1@
+0 @I2@ INDI
+1 NAME Clara /Benning/
+1 SEX F
+1 BIRT
+2 DATE ABT 1872
+2 PLAC Barre, Washington, Vermont, USA
+3 MAP
+4 LATI N44.1970
+4 LONG W72.5020
+1 DEAT
+2 DATE 12 NOV 1950
+2 PLAC Barre, Washington, Vermont, USA
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Arthur /Hollis/
+1 SEX M
+1 BIRT
+2 DATE 14 JUN 1895
+2 PLAC Montpelier, Washington, Vermont, USA
+1 RESI
+2 DATE 1930
+2 PLAC Barre, Washington, Vermont, USA
+1 DEAT
+2 DATE 1970
+2 PLAC Barre, Washington, Vermont, USA
+1 FAMC @F1@
+1 FAMS @F2@
+0 @I4@ INDI
+1 NAME Edith /Marsh/
+1 SEX F
+1 BIRT
+2 DATE 1898
+2 PLAC Barre, Washington, Vermont, USA
+1 RESI
+2 DATE 1930
+2 PLAC Barre, Washington, Vermont, USA
+1 DEAT
+2 DATE 1983
+1 FAMS @F2@
+0 @I5@ INDI
+1 NAME Ruth /Hollis/
+1 SEX F
+1 BIRT
+2 DATE 2 SEP 1898
+2 PLAC Montpelier, Washington, Vermont, USA
+1 DEAT
+2 DATE 1990
+2 PLAC Columbus, Franklin, Ohio, USA
+3 MAP
+4 LATI N39.9612
+4 LONG W82.9988
+1 FAMC @F1@
+1 FAMS @F3@
+0 @I6@ INDI
+1 NAME Samuel /Price/
+1 SEX M
+1 DEAT
+2 DATE 1961
+2 PLAC Columbus, Franklin, Ohio, USA
+1 FAMS @F3@
+0 @I7@ INDI
+1 NAME Frank /Hollis/
+1 SEX M
+1 BIRT
+2 DATE 1902
+2 PLAC Montpelier, Washington, Vermont, USA
+1 DEAT
+2 DATE 1944
+1 FAMC @F1@
+0 @I8@ INDI
+1 NAME George /Hollis/
+1 SEX M
+1 BIRT
+2 DATE 20 JAN 1923
+2 PLAC Barre, Washington, Vermont, USA
+1 RESI
+2 DATE 1955
+2 PLAC Akron, Summit, Ohio, USA
+3 MAP
+4 LATI N41.0814
+4 LONG W81.5190
+1 DEAT
+2 DATE 2001
+2 PLAC Akron, Summit, Ohio, USA
+1 FAMC @F2@
+1 FAMS @F4@
+0 @I9@ INDI
+1 NAME Helen /Kovac/
+1 SEX F
+1 BIRT
+2 DATE 1926
+2 PLAC Akron, Summit, Ohio, USA
+1 RESI
+2 DATE 1955
+2 PLAC Akron, Summit, Ohio, USA
+1 DEAT
+2 DATE 2015
+1 FAMS @F4@
+0 @I10@ INDI
+1 NAME Margaret /Hollis/
+1 SEX F
+1 BIRT
+2 DATE 1926
+2 PLAC Barre, Washington, Vermont, USA
+1 DEAT
+2 DATE 2019
+1 FAMC @F2@
+0 @I11@ INDI
+1 NAME Dorothy /Price/
+1 SEX F
+1 BIRT
+2 DATE 1922
+2 PLAC Columbus, Franklin, Ohio, USA
+1 DEAT
+2 DATE 2008
+1 FAMC @F3@
+0 @I12@ INDI
+1 NAME James /Price/
+1 SEX M
+1 BIRT
+2 DATE 1925
+2 PLAC Columbus, Franklin, Ohio, USA
+1 DEAT
+2 DATE 1999
+1 FAMC @F3@
+0 @I13@ INDI
+1 NAME Thomas /Hollis/
+1 SEX M
+1 BIRT
+2 DATE 1950
+2 PLAC Akron, Summit, Ohio, USA
+1 FAMC @F4@
+0 @I14@ INDI
+1 NAME Linda /Hollis/
+1 SEX F
+1 BIRT
+2 DATE 1953
+2 PLAC Akron, Summit, Ohio, USA
+1 FAMC @F4@
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 MARR
+2 DATE 1893
+2 PLAC Montpelier, Washington, Vermont, USA
+1 CHIL @I3@
+1 CHIL @I5@
+1 CHIL @I7@
+0 @F2@ FAM
+1 HUSB @I3@
+1 WIFE @I4@
+1 MARR
+2 DATE 4 JUN 1921
+2 PLAC Barre, Washington, Vermont, USA
+1 CHIL @I8@
+1 CHIL @I10@
+0 @F3@ FAM
+1 HUSB @I6@
+1 WIFE @I5@
+1 MARR
+2 DATE 1920
+2 PLAC Montpelier, Washington, Vermont, USA
+1 CHIL @I11@
+1 CHIL @I12@
+0 @F4@ FAM
+1 HUSB @I8@
+1 WIFE @I9@
+1 MARR
+2 DATE 18 SEP 1948
+2 PLAC Akron, Summit, Ohio, USA
+1 CHIL @I13@
+1 CHIL @I14@
+0 TRLR

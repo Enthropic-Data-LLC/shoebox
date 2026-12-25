@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shoebox — who's in this photo?</title>
+<link rel="stylesheet" href="css/app.css">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="hero">
+  <div class="brand">
+    <img class="logo" src="img/logo.svg" alt="">
+    <div>
+      <h1>Shoebox</h1>
+      <p class="tag">Who's in that old family photo? Match the faces to people in your family tree.</p>
+      <div id="treeStatus" class="tree-status"></div>
+    </div>
+  </div>
+  <div class="snaps" aria-hidden="true">
+    <img class="snap s1" src="img/photo-family.svg" alt="">
+    <img class="snap s2" src="img/photo-wedding.svg" alt="">
+    <img class="snap s3" src="img/photo-house.svg" alt="">
+    <img class="snap s4" src="img/photo-car.svg" alt="">
+  </div>
+</header>
+
+<main>
+  <details id="howto" class="howto">
+    <summary>How to use Shoebox</summary>
+    <div class="howto-body">
+      <ol class="steps">
+        <li><strong>Load your family tree.</strong> Choose a GEDCOM file (.ged) from your genealogy program,
+          or use <em>Download from FamilySearch…</em> to fetch it straight from FamilySearch.</li>
+        <li><strong>Add a photo.</strong> Scans of old prints are fine, grainy ones too. Faces are found
+          automatically; use <em>＋ Mark a face</em> for one that was missed, or <em>Look harder</em> for small faces.</li>
+        <li><strong>Say what you know,</strong> even roughly: when ("1920s", "about 1915"), where, and the
+          occasion (a wedding, a funeral, a new baby). Every bit narrows the search.</li>
+        <li><strong>Go through the faces.</strong> Each face lists the likeliest people, with reasons: their
+          age then, sex, where they lived, how they're related to anyone already identified.
+          <span class="kbd">✓</span> confirms, <span class="kbd">✕</span> rules someone out, <em>That's it</em>
+          marks someone not in your tree.</li>
+        <li><strong>Start with the face you're surest of.</strong> Confirming one person pins down the date and
+          fetches their family from FamilySearch (brothers, sisters, cousins, in-laws), and the other faces are
+          matched again with their relatives first.</li>
+        <li><strong>Read what the photo tells us:</strong> the likely date range, limits from births and deaths,
+          the likely place and occasion, each marked with how sure it is. Copy the caption to label the photo.</li>
+      </ol>
+      <div class="tips">
+        <strong>Tips for old photos</strong>
+        <ul>
+          <li>A scanned print carries the scan date, not the photo date: check the <em>When</em> box.</li>
+          <li>On faded faces, typing an age ("child", "40s", "elderly") beats the face reading.</li>
+          <li>If nobody fits, try <em>＋ family</em> on a near miss, or <em>Go wider</em> for second cousins.</li>
+          <li>Faces you confirm are learned (see <em>Known faces</em>), so the same people are spotted in other photos.</li>
+          <li>Your photos, faces and tree stay on this computer. Only FamilySearch downloads go over the internet.</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+
+  <section id="setup" class="setup">
+    <label class="drop" id="gedDrop">
+      <input type="file" id="gedFile" accept=".ged,.gedcom,text/plain" hidden>
+      <strong>1. Family tree</strong>
+      <span id="gedLabel">Choose or drop a GEDCOM file (.ged)</span>
+    </label>
+    <label class="drop" id="photoDrop">
+      <input type="file" id="photoFile" accept="image/*" hidden>
+      <strong>2. Photo</strong>
+      <span id="photoLabel">Choose or drop a photo</span>
+    </label>
+    <div class="context">
+      <strong>3. What you know <span class="opt">(optional)</span></strong>
+      <label>When <input id="dateText" placeholder="1950, about 1948, 1940s, 1945–1955" autocomplete="off"></label>
+      <label>Where <input id="placeText" list="placeList" placeholder="town, county or state" autocomplete="off"></label>
+      <label>Occasion <select id="occasion">
+        <option value="">not known</option>
+        <option value="wedding">Wedding</option>
+        <option value="funeral">Funeral</option>
+        <option value="baby">New baby / christening</option>
+        <option value="other">Other (holiday, reunion, birthday…)</option>
+      </select></label>
+      <div id="exifNote" class="note"></div>
+    </div>
+  </section>
+  <div id="fsLine" class="fsline" hidden>
+    <button id="fsOpen" type="button">Download from FamilySearch…</button>
+    <span class="note">Get or add to your tree straight from FamilySearch.</span>
+  </div>
+
+  <section id="work" class="work" hidden>
+    <div class="stage-col">
+      <div class="toolbar">
+        <button id="drawBtn" type="button" title="Drag a box around a face the detector missed">＋ Mark a face</button>
+        <button id="harderBtn" type="button" hidden title="Slower: scans enlarged sections of the photo for small or faint faces">Look harder for small faces</button>
+        <span id="busy" class="busy"></span>
+      </div>
+      <div class="stage" id="stage">
+        <img id="photo" alt="">
+        <div id="overlay" class="overlay"></div>
+      </div>
+      <div id="yearBanner" class="banner"></div>
+      <div id="relative" class="banner" hidden></div>
+      <div id="fsStrip" class="banner fsstrip" hidden><span id="fsStripText"></span>
+        <span class="fsbtns"><button id="fsStripLogin" type="button" hidden>Log in to FamilySearch</button>
+        <button id="fsStripWider" type="button" hidden>Go wider (second cousins)</button>
+        <button id="fsStripClose" type="button" class="link">Hide</button></span></div>
+      <div class="caption-box">
+        <div class="caption-head"><strong>Caption</strong> <button id="copyCaption" type="button">Copy</button></div>
+        <p id="caption" class="caption"></p>
+      </div>
+    </div>
+    <div class="cards-col">
+      <div id="cards"></div>
+    </div>
+  </section>
+</main>
+
+<datalist id="placeList"></datalist>
+<datalist id="peopleList"></datalist>
+
+<footer>
+  <label><input type="checkbox" id="rememberTree" checked> Remember this tree in this browser</label>
+  <label><input type="checkbox" id="rememberFaces" checked> Learn faces I confirm</label>
+  <label id="fsAutoLabel" hidden><input type="checkbox" id="fsAuto" checked> Search FamilySearch around people I confirm</label>
+  <button id="knownBtn" type="button">Known faces</button>
+  <button id="forgetBtn" type="button" class="link">Forget everything</button>
+  <span id="memoryNote" class="note"></span>
+  <span class="credit">Shoebox · free software (<a href="https://github.com/Enthropic-Data-LLC/shoebox" target="_blank" rel="noopener">source</a>, GPL-3.0) · Enthropic Data LLC</span>
+</footer>
+
+<dialog id="fsDialog" class="fsdialog">
+  <div class="fshead"><strong>FamilySearch</strong> <span id="fsWho" class="note"></span>
+    <button id="fsLogout" type="button" class="link" hidden>Log out</button>
+    <button id="fsClose" type="button" class="link" aria-label="Close">Close</button></div>
+
+  <form id="fsLogin" class="fsview" autocomplete="on">
+    <label>Username <input id="fsUser" name="username" autocomplete="username" required></label>
+    <label>Password <input id="fsPass" name="password" type="password" autocomplete="current-password" required></label>
+    <p class="note">Your password goes to the Shoebox server on this computer, which logs in to FamilySearch with it.
+      It's kept in memory only, for this login, and never saved.</p>
+    <div class="fsbtns"><button class="primary" type="submit" id="fsLoginBtn">Log in</button></div>
+    <p id="fsLoginMsg" class="fsmsg"></p>
+  </form>
+
+  <form id="fsForm" class="fsview" hidden>
+    <label>Start from <input id="fsIds" placeholder="FamilySearch IDs, e.g. KWZX-123 L4BC-9QD" autocomplete="off"></label>
+    <p class="note">One or more IDs (separate with spaces). The ID is on each person's FamilySearch page.</p>
+    <div class="fsrow">
+      <label>Generations back <select id="fsUp"></select></label>
+      <label>Generations down <select id="fsDown"></select></label>
+    </div>
+    <p class="note">Each generation back roughly doubles the download. Photos exist from about the 1840s,
+      so 5–6 generations back covers anyone likely to be in one. "Down" adds aunts, uncles and cousins.</p>
+    <label class="chk"><input type="checkbox" id="fsSpouses" checked> Spouses and marriages</label>
+    <label class="chk"><input type="checkbox" id="fsPhotos"> Photo links (portraits next to names; makes it many times slower)</label>
+    <label class="chk"><input type="checkbox" id="fsMerge" checked> <span id="fsMergeText">Add to the tree that's loaded</span></label>
+    <div class="fsbtns"><button class="primary" type="submit">Download</button></div>
+    <p id="fsFormMsg" class="fsmsg"></p>
+  </form>
+
+  <div id="fsProgress" class="fsview" hidden>
+    <div id="fsStage" class="fsstage"></div>
+    <div id="fsCounts" class="note"></div>
+    <div id="fsWait" class="fsmsg"></div>
+    <div class="fsbtns">
+      <button id="fsCancel" type="button">Cancel</button>
+      <button id="fsSave" type="button" hidden>Save the tree file</button>
+      <button id="fsAgain" type="button" hidden>Download more</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="knownDialog" class="fsdialog known">
+  <div class="fshead"><strong>Known faces</strong>
+    <span class="note">Faces you confirmed; used to recognise people in other photos.</span>
+    <button id="knownClose" type="button" class="link">Close</button></div>
+  <input id="knownFilter" placeholder="Find a person…" autocomplete="off">
+  <ul id="knownList" class="knownlist"></ul>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

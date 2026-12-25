@@ -1,0 +1,19 @@
+# packages (npm ci fetches them; the container build does it for you)
+node_modules/
+
+# your own trees and photos never belong in the repo
+*.ged
+!test/fixtures/*.ged
+*.jpg
+*.jpeg
+*.png
+*.heic
+!docs/*.png
+test/orig*
+
+# local tooling
+__pycache__/
+*.pyc
+.playwright-mcp/
+*.log
+.env

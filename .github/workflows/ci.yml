@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install getmyancestors
+        run: pip install -r requirements.txt
+      - name: Tests
+        run: npm test
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: podman build -t shoebox .
+      - name: Serve the page and models
+        run: |
+          podman run -d --name shoebox -p 127.0.0.1:8642:8642 shoebox
+          for i in $(seq 20); do curl -fs localhost:8642/api/health && break; sleep 1; done
+          curl -fs localhost:8642/ | grep -q "<title>Shoebox"
+          curl -fsI localhost:8642/node_modules/@vladmandic/human/dist/human.esm.js
+          curl -fsI localhost:8642/node_modules/@vladmandic/face-api/model/age_gender_model.bin
+          test "$(podman exec shoebox id -u)" = 10001

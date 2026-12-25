@@ -1,0 +1,33 @@
+{
+  "name": "shoebox",
+  "version": "0.1.0",
+  "description": "Who's in that old family photo? Match the faces to people in your family tree (GEDCOM), in the browser.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.mjs && python3 -m unittest discover -s test",
+    "start": "python3 serve.py"
+  },
+  "keywords": [
+    "genealogy",
+    "gedcom",
+    "face-recognition",
+    "family-history",
+    "familysearch",
+    "old-photos"
+  ],
+  "author": "Enthropic Data LLC",
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Enthropic-Data-LLC/shoebox.git"
+  },
+  "homepage": "https://github.com/Enthropic-Data-LLC/shoebox#readme",
+  "dependencies": {
+    "@vladmandic/face-api": "^1.7.15",
+    "@vladmandic/human": "^3.3.6"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
