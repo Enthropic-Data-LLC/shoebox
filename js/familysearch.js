@@ -167,8 +167,10 @@ const mins = (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`
 async function poll() {
   if (!job) return;
   let st;
+  const mine = job;
   try { st = await api(`/api/fs/jobs/${job.id}`); }
-  catch (e) { $('fsWait').textContent = e.message; job.timer = setTimeout(poll, 3000); return; }
+  catch (e) { if (job !== mine) return; $('fsWait').textContent = e.message; job.timer = setTimeout(poll, 3000); return; }
+  if (job !== mine) return; // logged out or forgotten meanwhile
   $('fsStage').textContent = job.opts.what ? `${job.opts.what}: ${st.stage}` : st.stage;
   $('fsCounts').textContent = `${st.people} people · ${st.requests} requests · ${mins(st.elapsed)}` +
     (st.slowdowns ? ` · FamilySearch slowed us down ${st.slowdowns}×` : '');
@@ -179,7 +181,9 @@ async function poll() {
   if (st.state === 'done') {
     $('fsStage').textContent = 'Loading into Shoebox…';
     try {
-      job.text = await api(`/api/fs/jobs/${job.id}/gedcom`);
+      const text = await api(`/api/fs/jobs/${job.id}/gedcom`);
+      if (job !== mine) return;
+      job.text = text;
       const before = hooks.getTree()?.count || 0;
       const count = hooks.loadTree(job.text, job.name);
       $('fsStage').textContent = st.merged ? `Done: added ${Math.max(0, count - before)} people (${count} in the tree now)` : `Done: ${count} people`;
@@ -223,9 +227,22 @@ function save() {
 // Ring 3 ("Go wider") adds great-grandparents' descendants: second cousins.
 
 const RINGS = { 2: { ascend: 2, descend: 3, what: 'cousins' }, 3: { ascend: 3, descend: 4, what: 'second cousins' } };
-const circle = { queue: new Map(), running: false, last: new Map() }; // queue: fsid -> {name, ring}
+const circle = { queue: new Map(), running: false, last: new Map(), gen: 0 }; // gen: goes up on forget // queue: fsid -> {name, ring}
 
 function circled() { try { return JSON.parse(localStorage.getItem(CIRCLED)) || {}; } catch { return {}; } }
+
+/** "Forget everything": log out (which stops any download) and drop saved IDs and searches. */
+export function forgetFamilySearch() {
+  const l = login();
+  for (const k of [IDS, CIRCLED]) localStorage.removeItem(k);
+  sessionStorage.removeItem(TOKEN);
+  if (l) api('/api/fs/logout', { token: l.token }).catch(() => {});
+  circle.gen++; circle.queue.clear(); circle.last.clear();
+  if (job) clearTimeout(job.timer);
+  job = null; pending = null;
+  for (const id of ['fsIds', 'fsUser', 'fsPass']) $(id).value = '';
+  $('fsStrip').hidden = true;
+}
 
 function strip(text, { login = false, wider = false } = {}) {
   $('fsStrip').hidden = false;
@@ -255,6 +272,8 @@ async function runCircle() {
   if (job && !job.text) { setTimeout(runCircle, 3000); return; } // a dialog download is running
 
   circle.running = true;
+  const gen = circle.gen;
+  const forgotten = () => gen !== circle.gen;
   const batch = new Map(circle.queue);
   circle.queue.clear();
   const ring = Math.max(...[...batch.values()].map((q) => q.ring));
@@ -268,16 +287,20 @@ async function runCircle() {
     });
     while (st.state === 'running') {
       await new Promise((r) => setTimeout(r, 1500));
+      if (forgotten()) break;
       st = await api(`/api/fs/jobs/${st.id}`);
+      if (forgotten()) break;
       strip(`${label}: ${st.stage.toLowerCase()}, ${st.people} people` +
         (st.waiting ? ' (FamilySearch asked us to slow down, waiting…)' : ''));
     }
+    if (forgotten()) throw new Error('forgotten');
     if (st.state !== 'done') throw new Error(st.error || 'cancelled');
     const now = hooks.getTree();
     if (!now || now.text !== base.text) {
       strip(`The tree changed while searching around ${who}; confirm them again to search again.`);
     } else {
       const text = await api(`/api/fs/jobs/${st.id}/gedcom`);
+      if (forgotten()) throw new Error('forgotten');
       const before = now.count;
       const count = hooks.loadTree(text, base.name);
       const added = count - before;
@@ -290,7 +313,8 @@ async function runCircle() {
         : `FamilySearch had no relatives of ${who} that weren't already in the tree.`, { wider: ring < 3 });
     }
   } catch (e) {
-    if (e.login) {
+    if (forgotten()) { /* say nothing: the user cleared this search */ }
+    else if (e.login) {
       for (const [k, v] of batch) if (!circle.queue.has(k)) circle.queue.set(k, v);
       strip(`Log in to FamilySearch to search around ${who}.`, { login: true });
     } else if (/already running/.test(e.message)) {

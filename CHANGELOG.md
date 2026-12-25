@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- An idle FamilySearch login, with its password, is now dropped after two hours; before, it stayed
+  in memory until the next login. Finished downloads are dropped after an hour the same way.
+- Portraits linked in a tree file are no longer loaded from other websites unless you turn on
+  *Show portraits linked in the tree*.
+- *Forget everything* also logs out of FamilySearch and clears saved FamilySearch IDs and searches.
+- The command-line tools refuse to run in the home folder, which the container could read in full.
 - `shoebox.sh getmyancestors` and `shoebox.sh mergemyancestors` run getmyancestors' command-line
   tools from the container, in the current folder.
 

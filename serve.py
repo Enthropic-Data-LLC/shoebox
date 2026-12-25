@@ -118,6 +118,7 @@ def main():
           f"{'on' if fsjobs.AVAILABLE else 'off, getmyancestors not installed'})", flush=True)
     # As a container's main process, Python ignores SIGTERM unless told otherwise: stop promptly.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    fsjobs.start_pruner()
     http.server.ThreadingHTTPServer((host, port), Handler).serve_forever()
 
 

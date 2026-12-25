@@ -53,7 +53,7 @@
           <li>On faded faces, typing an age ("child", "40s", "elderly") beats the face reading.</li>
           <li>If nobody fits, try <em>＋ family</em> on a near miss, or <em>Go wider</em> for second cousins.</li>
           <li>Faces you confirm are learned (see <em>Known faces</em>), so the same people are spotted in other photos.</li>
-          <li>Your photos, faces and tree stay on this computer. Only FamilySearch downloads go over the internet.</li>
+          <li>Your photos, faces and tree stay on this computer. Only FamilySearch downloads go over the internet, and portraits linked in your tree if you turn them on.</li>
         </ul>
       </div>
     </div>
@@ -124,6 +124,7 @@
   <label><input type="checkbox" id="rememberTree" checked> Remember this tree in this browser</label>
   <label><input type="checkbox" id="rememberFaces" checked> Learn faces I confirm</label>
   <label id="fsAutoLabel" hidden><input type="checkbox" id="fsAuto" checked> Search FamilySearch around people I confirm</label>
+  <label title="Off: no other website is contacted. On: portraits are loaded from the sites your tree file links to, which can see your internet address and which pictures were asked for."><input type="checkbox" id="showPortraits"> Show portraits linked in the tree (loads them from other websites)</label>
   <button id="knownBtn" type="button">Known faces</button>
   <button id="forgetBtn" type="button" class="link">Forget everything</button>
   <span id="memoryNote" class="note"></span>
@@ -154,7 +155,7 @@
     <p class="note">Each generation back roughly doubles the download. Photos exist from about the 1840s,
       so 5–6 generations back covers anyone likely to be in one. "Down" adds aunts, uncles and cousins.</p>
     <label class="chk"><input type="checkbox" id="fsSpouses" checked> Spouses and marriages</label>
-    <label class="chk"><input type="checkbox" id="fsPhotos"> Photo links (portraits next to names; makes it many times slower)</label>
+    <label class="chk"><input type="checkbox" id="fsPhotos"> Photo links (portraits next to names, if "Show portraits" is on; makes it many times slower)</label>
     <label class="chk"><input type="checkbox" id="fsMerge" checked> <span id="fsMergeText">Add to the tree that's loaded</span></label>
     <div class="fsbtns"><button class="primary" type="submit">Download</button></div>
     <p id="fsFormMsg" class="fsmsg"></p>

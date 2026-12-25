@@ -116,6 +116,7 @@ if AVAILABLE:
 
 
 def _prune():
+    """Drop idle logins and old results. Call with _lock held."""
     now = time.time()
     for token, s in list(_sessions.items()):
         if now - s["used"] > SESSION_IDLE and not s["job"]:
@@ -123,6 +124,16 @@ def _prune():
     for jid, job in list(_jobs.items()):
         if job.finished and now - job.finished > JOB_KEEP:
             del _jobs[jid]
+
+
+def start_pruner(every=60):
+    """Prune once a minute, so an idle login is dropped even if nobody uses the page again."""
+    def loop():
+        while True:
+            time.sleep(every)
+            with _lock:
+                _prune()
+    threading.Thread(target=loop, daemon=True).start()
 
 
 def login(username, password):
@@ -154,6 +165,7 @@ def logout(token):
 
 def _session(token):
     with _lock:
+        _prune()
         s = _sessions.get(token)
         if not s:
             raise LoginFailed("Not logged in to FamilySearch (or the login expired)")
@@ -196,7 +208,9 @@ def start(token, opts):
 
 
 def job(jid):
-    j = _jobs.get(jid)
+    with _lock:
+        _prune()
+        j = _jobs.get(jid)
     if not j:
         raise KeyError(jid)
     return j
@@ -229,6 +243,7 @@ def _run(s, job):
         job.finished = time.time()
         fs.job = None
         with _lock:
+            s["used"] = time.time()  # the idle time starts when the download ends
             if s["job"] is job:
                 s["job"] = None
 

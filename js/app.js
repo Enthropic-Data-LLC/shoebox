@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Enthropic Data LLC
-import { initFamilySearch, fetchFamily, fsAvailable, circleOut } from './familysearch.js';
+import { initFamilySearch, fetchFamily, fsAvailable, circleOut, forgetFamilySearch } from './familysearch.js';
 import { parseGedcom, lifespanText } from './gedcom.js';
 import { matchFaces, explain, ageRange, parseAgeRange, fmtRange } from './match.js';
 import { detectFaces, analyzeBox, faceThumb, loadModels, similarity } from './faces.js';
@@ -9,6 +9,7 @@ import { photoFacts, captionParts } from './facts.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PORTRAITS = 'kinlens.portraits'; // on|off: load portraits the tree links to? Off unless chosen
 const KEY = { ged: 'kinlens.gedcom', gedName: 'kinlens.gedname', faces: 'kinlens.faces' };
 
 const state = {
@@ -323,7 +324,8 @@ function renderCards() {
     const maxP = Math.max(res.unknownProb, top[0]?.prob || 0) || 1;
     const cands = top.map((c) => {
       const why = explain(c, f, yr).map((w) => `<span class="chip ${w.tone}">${esc(w.text)}</span>`).join('');
-      const ref = c.person.photos?.[0]?.url;
+      // The tree can link to any website: contact it only if the user turned portraits on.
+      const ref = $('showPortraits').checked ? c.person.photos?.[0]?.url : null;
       return `<li class="cand${res.bestGuess === c ? ' best' : ''}">
         <div class="bar" style="width:${(c.prob / maxP) * 100}%"></div>
         <div class="row">
@@ -660,8 +662,14 @@ $('knownList').addEventListener('click', (e) => {
 $('rememberTree').addEventListener('change', (e) => {
   if (!e.target.checked) idb('delete');
 });
+$('showPortraits').checked = localStorage.getItem(PORTRAITS) === 'on';
+$('showPortraits').addEventListener('change', (e) => {
+  localStorage.setItem(PORTRAITS, e.target.checked ? 'on' : 'off');
+  render();
+});
 $('forgetBtn').addEventListener('click', () => {
-  if (!window.confirm('Forget the saved tree and every saved face in this browser?')) return;
+  if (!window.confirm('Forget the saved tree, every saved face and your FamilySearch login and searches in this browser?')) return;
+  forgetFamilySearch();
   for (const k of Object.values(KEY)) localStorage.removeItem(k);
   idb('delete');
   idb('delete', undefined, 'faces');

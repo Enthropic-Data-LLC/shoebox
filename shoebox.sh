@@ -21,6 +21,14 @@ case "${1:-}" in
   getmyancestors|mergemyancestors)
            # A throwaway container that sees only the current folder, writing files as you.
            tool=$1; shift
+           # The container can read and change that whole folder: never hand it the home folder
+           # (SSH keys, browser data) or a folder that contains it.
+           here=$(cd "$HERE" && pwd -P); home=$(cd "$HOME" && pwd -P)
+           case "$home/" in
+             "${here%/}"/*) echo "Run $tool from a folder of its own, not $here: the container can read and change everything in it." >&2
+                            echo "For example: mkdir -p ~/family-trees && cd ~/family-trees" >&2
+                            exit 2 ;;
+           esac
            podman image exists localhost/shoebox:latest || "$0" build
            tty=; [ -t 0 ] && [ -t 1 ] && tty=-it
            exec podman run --rm $tty --userns=keep-id --user "$(id -u):$(id -g)" -e HOME=/tmp \

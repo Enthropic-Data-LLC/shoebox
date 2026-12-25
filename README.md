@@ -20,7 +20,7 @@ photo gets a likely date, a place and an occasion, each with an honest measure o
 
 Your photos, your tree and the faces it learns **stay on your computer**. The face reading runs in
 the browser. The only thing that goes over the internet is an optional download from
-FamilySearch, which you start yourself.
+FamilySearch, and, if you turn it on, portraits your tree file links to.
 
 ## Features
 
@@ -124,11 +124,13 @@ until they finish. A download can be added to the loaded tree; people are matche
 ### getmyancestors on the command line
 
 The container also carries getmyancestors' own command-line tools. They run in a throwaway
-container that sees only the folder you're in, and write files as you:
+container that sees only the folder you're in, and write files as you. Use a folder just for your
+trees: they won't run in your home folder, because the container could read everything there.
 
 ```sh
-./shoebox.sh getmyancestors -u USERNAME -i KWZX-123 -a 6 -d 2 -m --no-sources --no-notes -o tree.ged
-./shoebox.sh mergemyancestors -i tree1.ged tree2.ged -o combined.ged
+mkdir -p ~/family-trees && cd ~/family-trees
+/path/to/shoebox/shoebox.sh getmyancestors -u USERNAME -i KWZX-123 -a 6 -d 2 -m --no-sources --no-notes -o tree.ged
+/path/to/shoebox/shoebox.sh mergemyancestors -i tree1.ged tree2.ged -o combined.ged
 ```
 
 Leave out `-p` and you'll be asked for the password, so it isn't saved in your shell history. To keep
@@ -144,9 +146,12 @@ still writes what it has: the people fetched last come out with no family links.
 | Family tree | Your browser's storage (IndexedDB), if *Remember this tree* is on. |
 | Confirmed faces (face fingerprints and a small thumbnail) | Your browser's storage, if *Learn faces I confirm* is on. You can review them under *Known faces*. |
 | FamilySearch password | The local server's memory during a login. Never saved. |
+| FamilySearch login token, last IDs used, people already searched around | Your browser's storage; the token goes when the tab closes. |
 
-*Forget everything* in the footer clears all of it. The face models are served from your own
-copy, so the page makes no requests to other sites.
+*Forget everything* in the footer clears all of it and logs out of FamilySearch; only your on/off
+choices stay. The face models are served from your own copy, so the page makes no requests to other
+sites unless you turn on *Show portraits linked in the tree*. Those sites can then see your internet
+address and which pictures were asked for.
 
 ## How it works
 

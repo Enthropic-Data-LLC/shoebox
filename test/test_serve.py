@@ -6,7 +6,11 @@ import http.client
 import json
 import os
 import sys
+import tempfile
+import subprocess
 import threading
+import time
+import types
 import unittest
 from http.server import ThreadingHTTPServer
 
@@ -74,6 +78,69 @@ class ServerTest(unittest.TestCase):
     def test_unknown_job(self):
         status, _ = self.request("GET", "/api/fs/jobs/nonexistent")
         self.assertEqual(status, 404)
+
+
+class ExpiryTest(unittest.TestCase):
+    def setUp(self):
+        fsjobs._sessions.clear()
+        fsjobs._jobs.clear()
+        self.addCleanup(fsjobs._sessions.clear)
+        self.addCleanup(fsjobs._jobs.clear)
+
+    def session(self, idle, job=None):
+        fsjobs._sessions["t"] = {"fs": types.SimpleNamespace(job=None), "used": time.time() - idle, "job": job}
+
+    def test_idle_login_refused_and_dropped(self):
+        self.session(fsjobs.SESSION_IDLE + 1)
+        with self.assertRaises(fsjobs.LoginFailed):
+            fsjobs._session("t")
+        self.assertEqual(fsjobs._sessions, {})
+
+    def test_recent_or_busy_login_kept(self):
+        self.session(fsjobs.SESSION_IDLE - 60)
+        fsjobs._session("t")
+        self.session(fsjobs.SESSION_IDLE + 1, job=fsjobs.Job({}))
+        fsjobs._session("t")
+
+    def test_pruner_drops_idle_login_unprompted(self):
+        self.session(fsjobs.SESSION_IDLE + 1)
+        fsjobs.start_pruner(every=0.02)
+        end = time.time() + 3
+        while fsjobs._sessions and time.time() < end:
+            time.sleep(0.02)
+        self.assertEqual(fsjobs._sessions, {})
+
+    def test_old_result_dropped(self):
+        j = fsjobs.Job({})
+        j.finished = time.time() - fsjobs.JOB_KEEP - 1
+        fsjobs._jobs[j.id] = j
+        with self.assertRaises(KeyError):
+            fsjobs.job(j.id)
+
+
+class ToolFolderTest(unittest.TestCase):
+    """The command-line tools must not mount the home folder. A fake podman stands in."""
+
+    def run_in(self, cwd, home):
+        with open(os.path.join(home, "podman"), "w") as f:
+            f.write("#!/bin/sh\necho podman \"$@\"\n")
+        os.chmod(f.name, 0o755)
+        env = dict(os.environ, HOME=home, PATH=home + os.pathsep + os.environ["PATH"])
+        script = os.path.join(os.path.dirname(os.path.abspath(serve.__file__)), "shoebox.sh")
+        return subprocess.run(["sh", script, "getmyancestors", "-h"], cwd=cwd, env=env, capture_output=True, text=True)
+
+    def test_home_and_parents_refused(self):
+        with tempfile.TemporaryDirectory() as home:
+            trees = os.path.join(home, "family-trees")
+            os.mkdir(trees)
+            link = os.path.join(trees, "link")
+            os.symlink(home, link)
+            for cwd in (home, os.path.dirname(home), "/", link):
+                r = self.run_in(cwd, home)
+                self.assertEqual((r.returncode, r.stdout), (2, ""), cwd)
+            r = self.run_in(trees, home)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(f"{trees}:/work", r.stdout)
 
 
 @unittest.skipUnless(fsjobs.AVAILABLE, "getmyancestors not installed")
