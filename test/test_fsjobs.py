@@ -9,6 +9,7 @@ import io
 import os
 import re
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -269,6 +270,63 @@ class MergeTest(SimulatedFamilySearch):
         token = self.login(FakeSearch())
         with self.assertRaisesRegex(ValueError, "FamilySearch ID"):
             fsjobs.start(token, {"ids": ["CCCC-001"], "base": base})
+
+    # Sources. Two downloads both number their sources from 1.
+    def tree(self, cites, sources):
+        """A tree of {person: [source numbers]} and [(number, title, REFN)], people first as in real files."""
+        out = "0 HEAD\n1 CHAR UTF-8\n"
+        for i, (fid, nums) in enumerate(cites.items(), 1):
+            out += f"0 @I{i}@ INDI\n1 NAME {PEOPLE[fid][0]}\n1 SEX M\n1 _FSFTID {fid}\n"
+            out += "".join(f"1 SOUR @S{n}@\n2 PAGE page {n}\n" for n in nums)
+        for n, title, refn in sources:
+            out += f"0 @S{n}@ SOUR\n1 TITL {title}\n" + (f"1 REFN {refn}\n" if refn else "")
+        return out + "0 TRLR\n"
+
+    def titles(self, ged):
+        """{person: titles of the sources they cite}, failing on any number used twice."""
+        found = re.findall(r"(?m)^0 (@S\d+@) SOUR.*\n1 TITL (.*)$", ged)
+        self.assertEqual(len(found), len(dict(found)), "a source number is used twice")
+        return {re.search(r"_FSFTID (\S+)", r)[1]: sorted(dict(found)[x] for x in re.findall(r"(?m)^1 SOUR (\S+)", r))
+                for r in re.split(r"(?m)^(?=0 )", ged) if " INDI" in r}
+
+    def test_sources_stay_with_their_own_people(self):
+        a = self.tree({"GGGG-001": [1, 2], "FFFF-001": [2]}, [(1, "Census", "AAA"), (2, "Will", "BBB")])
+        b = self.tree({"CCCC-001": [1], "FFFF-001": [1, 2]}, [(1, "Baptism", "CCC"), (2, "Census", "AAA")])
+        want = {"GGGG-001": ["Census", "Will"], "FFFF-001": ["Baptism", "Census", "Will"], "CCCC-001": ["Baptism"]}
+        self.assertEqual(self.titles(fsjobs.merge([a, b])), want)
+        self.assertEqual(self.titles(fsjobs.merge([b, a])), want)
+        self.assertEqual(self.titles(fsjobs.merge([fsjobs.merge([a, b]), a])), want)
+
+    def test_sources_an_older_merge_mixed_up_are_left_out(self):
+        bad = self.tree({"GGGG-001": [1, 2]}, [(1, "Census", "AAA"), (1, "Will", "BBB"), (2, "Deed", "DDD")])
+        said = []
+        merged = fsjobs.merge([bad], notice=said.append)
+        self.assertEqual(self.titles(merged), {"GGGG-001": ["Deed"]})
+        self.assertIn("Will", merged)
+        self.assertRegex(said[0], "^1 source")
+        _, job = self.run_job(FakeSearch(), base=bad)  # and the page is told
+        self.assertRegex(job.status()["notice"], "^1 source")
+
+    def test_sources_without_an_id_stay_apart(self):
+        a = self.tree({"GGGG-001": [1], "FFFF-001": [2]}, [(1, "Bible", None), (2, "Letter", "None")])
+        self.assertEqual(self.titles(fsjobs.merge([a, a])), {"GGGG-001": ["Bible"], "FFFF-001": ["Letter"]})
+
+    def test_mixed_up_sources_are_never_handed_over(self):
+        a = self.tree({"GGGG-001": [1]}, [(1, "Census", "AAA")])
+        with self.assertRaisesRegex(RuntimeError, "mixed up"):
+            fsjobs._check_citations([a], a.replace("REFN AAA", "REFN BBB"))
+
+    def test_command_line_never_overwrites(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, out = os.path.join(d, "a.ged"), os.path.join(d, "out.ged")
+            with open(a, "w", encoding="utf-8") as f:
+                f.write(self.tree({"GGGG-001": [1]}, [(1, "Census", "AAA")]))
+            fsjobs.main(["-i", a, "-o", out])
+            with open(out, encoding="utf-8") as f:
+                self.assertEqual(self.titles(f.read()), {"GGGG-001": ["Census"]})
+            for args in (["-i", a, "-o", a], ["-i", a, "-o", out]):
+                with self.assertRaisesRegex(SystemExit, "already exists"):
+                    fsjobs.main(args)
 
     def test_broken_base_tree_fails_cleanly(self):
         for bad in ("0 @I1@ INDI\n1 _FSFTID CCCC-001\nnonsense\n", "0 @Iabc@ INDI\n1 _FSFTID CCCC-001\n"):

@@ -12,11 +12,18 @@ Differences from running getmyancestors by hand:
   * a download can be merged into the tree already loaded, matching people by FamilySearch ID.
 
 Passwords are held only in memory, inside a logged-in session, and dropped on log out or after
-two idle hours. Nothing here writes to disk.
+two idle hours. The downloads write nothing to disk.
+
+Run as a program it combines tree files:  python fsjobs.py -i a.ged b.ged -o both.ged
 """
+import argparse
+import collections
+import hashlib
 import io
+import os
 import re
 import secrets
+import sys
 import threading
 import time
 import types
@@ -67,6 +74,7 @@ class Job:
         self.result = None
         self.error = None
         self.missing = []
+        self.notice = None  # something about the result the user should know
         self.merged = bool(opts.get("base"))
         self._lock = threading.Lock()
 
@@ -97,6 +105,7 @@ class Job:
             "elapsed": round((self.finished or time.time()) - self.started),
             "error": self.error,
             "missing": self.missing,
+            "notice": self.notice,
             "merged": self.merged,
         }
 
@@ -233,7 +242,7 @@ def _run(s, job):
         text = crawl(fs, job)
         if job.opts["base"]:
             job.stage = "Combining with your tree"
-            text = merge([job.opts["base"], text])
+            text = merge([job.opts["base"], text], notice=lambda m: setattr(job, "notice", m))
         job.opts["base"] = None  # don't keep a second copy of the tree around
         job.result = text
         job.state = "done"
@@ -352,17 +361,102 @@ def _drop_copies(entry):
             setattr(entry, attr, set({key(x): x for x in items}.values()))
 
 
-def merge(texts):
+def _tidy_sources(text):
+    """Make a tree's source numbers safe to merge. Returns (text, citations left out).
+
+    Shoebox 0.1.0 and mergemyancestors 1.2.0 could give one number to several sources. Nothing in
+    such a file says which was meant, so citations of a shared number are left out: no source is
+    better than a stranger's. The source records stay, each with its own number. Sources without a
+    REFN (the FamilySearch source ID that merging goes by) get one made from their contents."""
+    records = re.split(r"(?m)^(?=0 )", text)
+    head = re.compile(r"0 @S(\d+)@ SOUR\b")
+    count = collections.Counter(m[1] for m in map(head.match, records) if m)
+    spare = max(map(int, count), default=0)
+    seen, dropped = set(), 0
+
+    def cite(m):
+        nonlocal dropped
+        if count[m[1]] == 1:
+            return m[0]
+        dropped += 1  # shared, or no such source
+        return ""
+    for i, rec in enumerate(records):
+        m = head.match(rec)
+        if not m:
+            if "SOUR @S" in rec:
+                records[i] = re.sub(r"(?m)^1 SOUR @S(\d+)@.*\n(?:[2-9] .*\n)*", cite, rec)
+            continue
+        first, _, body = rec.partition("\n")
+        if m[1] in seen:
+            spare += 1
+            first = f"0 @S{spare}@ SOUR"
+        seen.add(m[1])
+        if not re.search(r"(?m)^1 REFN (?!None\s*$)\S", body):
+            body = re.sub(r"(?m)^1 REFN\b.*\n", "", body)
+            body += f"1 REFN SHOEBOX-{hashlib.sha256(body.encode()).hexdigest()[:16]}\n"
+        records[i] = first + "\n" + body
+    return "".join(records), dropped
+
+
+def citations(text):
+    """{person's FamilySearch ID, or couple's IDs: {REFN of each source cited}}, read from the text
+    without getmyancestors, so it can check getmyancestors' work."""
+    records = [r.splitlines() for r in re.split(r"(?m)^(?=0 )", text) if r.startswith("0 @")]
+    ids, refn = {}, {}
+    for r in records:
+        _, xref, kind = r[0].split()[:3]
+        tag = {"INDI": "1 _FSFTID ", "SOUR": "1 REFN "}.get(kind)
+        for line in r if tag else ():
+            if line.startswith(tag):
+                (ids if kind == "INDI" else refn)[xref] = line[len(tag):].strip()
+    out = collections.defaultdict(set)
+    for r in records:
+        _, xref, kind = r[0].split()[:3]
+        if kind not in ("INDI", "FAM"):
+            continue
+        tags = collections.defaultdict(list)
+        for line in r:
+            w = line.split()
+            if w[0] == "1" and len(w) > 2:
+                tags[w[1]].append(w[2])
+        who = ids.get(xref) if kind == "INDI" else tuple(ids.get((tags[t] or [None])[0]) for t in ("HUSB", "WIFE"))
+        if tags["SOUR"]:
+            out[who] |= {refn.get(x) for x in tags["SOUR"]}
+    return dict(out)
+
+
+def _check_citations(texts, merged):
+    """Stop rather than hand over a tree that credits anyone with the wrong sources."""
+    want = collections.defaultdict(set)
+    for t in texts:
+        for who, refs in citations(t).items():
+            want[who] |= refs
+    got = citations(merged)
+    wrong = [who for who in want.keys() | got.keys() if want.get(who, set()) != got.get(who, set())]
+    if wrong:
+        raise RuntimeError(f"Combining would have mixed up the sources of {len(wrong)} people or couples, so it was stopped")
+
+
+def merge(texts, notice=None):
     """Combine getmyancestors GEDCOM texts, one person per FamilySearch ID.
 
     Adapted from mergemyancestors in getmyancestors (GPL-3.0-or-later),
-    Copyright (C) 2014-2021 Giulio Genovese and contributors; reads text instead of files.
+    Copyright (C) 2014-2021 Giulio Genovese and contributors; reads text instead of files,
+    and gives every source a new number. Each file numbers its sources from 1, so keeping those
+    numbers credits people with each other's sources.
+
+    notice, if given, is called with a message when citations had to be left out.
     """
     tree = Tree()
-    indi_counter = fam_counter = 0
+    indi_counter = fam_counter = dropped = 0
+    # getmyancestors stops reading at a blank line, which would drop everyone after it.
+    texts = ["\n".join(line for line in t.splitlines() if line.strip()) + "\n" for t in texts]
+    for i, text in enumerate(texts):
+        texts[i], n = _tidy_sources(text)
+        dropped += n
+    if dropped and notice:
+        notice(f"{dropped} source citations were left out: an earlier merge made it impossible to tell whose they are")
     for text in texts:
-        # getmyancestors stops reading at a blank line, which would drop everyone after it.
-        text = "\n".join(line for line in text.splitlines() if line.strip()) + "\n"
         ged = Gedcom(io.StringIO(text), tree)
         for num in ged.indi:
             src = ged.indi[num]
@@ -405,7 +499,12 @@ def merge(texts):
             dst.notes |= src.notes or set()
             dst.sources |= src.sources or set()
             dst.sealing_spouse = src.sealing_spouse
+    for i, source in enumerate(tree.sources.values(), 1):
+        source.num = i
     for entry in (*tree.indi.values(), *tree.fam.values()):
+        # People are read before the sources they cite. If an earlier file had the same source, the
+        # citation still points at a stand-in with the old number, so point it at the kept one.
+        entry.sources = {(tree.sources[s.fid], page) for s, page in entry.sources or ()}
         _drop_copies(entry)
     tree.notes = sorted(tree.notes, key=lambda x: x.text)
     for i, n in enumerate(tree.notes):
@@ -413,4 +512,35 @@ def merge(texts):
     tree.reset_num()
     out = io.StringIO()
     tree.print(out)
+    _check_citations(texts, out.getvalue())
     return out.getvalue()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="mergemyancestors", description="Combine FamilySearch GEDCOM files into a new one.")
+    ap.add_argument("-i", nargs="+", required=True, metavar="FILE", help="tree files to combine")
+    ap.add_argument("-o", required=True, metavar="FILE", help="new file to write; must not exist yet")
+    a = ap.parse_args(argv)
+    if not AVAILABLE:
+        sys.exit("getmyancestors is not installed")
+    if os.path.exists(a.o):
+        sys.exit(f"{a.o} already exists; choose a new name")
+    texts = []
+    for path in a.i:
+        with open(path, encoding="utf-8-sig") as f:
+            texts.append(f.read())
+        if not re.search(r"(?m)^0 TRLR", texts[-1]):
+            sys.exit(f"{path} is empty or cut short")
+        lost = without_id(texts[-1])
+        if lost:
+            sys.exit(f"{path} has {lost} people without a FamilySearch ID, who can't be matched")
+    try:
+        text = merge(texts, notice=lambda m: print("Note: " + m, file=sys.stderr))
+    except RuntimeError as e:
+        sys.exit(str(e))
+    with open(a.o, "x", encoding="utf-8") as f:
+        f.write(text)
+
+
+if __name__ == "__main__":
+    main()

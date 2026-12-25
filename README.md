@@ -123,7 +123,8 @@ until they finish. A download can be added to the loaded tree; people are matche
 
 ### getmyancestors on the command line
 
-The container also carries getmyancestors' own command-line tools. They run in a throwaway
+The container also carries command-line tools: getmyancestors, and Shoebox's own
+`mergemyancestors`, which keeps every source with the right person and won't overwrite a file. They run in a throwaway
 container that sees only the folder you're in, and write files as you. Use a folder just for your
 trees: they won't run in your home folder, because the container could read everything there.
 

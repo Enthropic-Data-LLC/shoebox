@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Shoebox in a podman container.  ./shoebox.sh build | start | stop | restart | logs | status
-# The image also carries getmyancestors' command-line tools, run in the current folder:
+# The image also carries command-line tools, run in the current folder: getmyancestors, and Shoebox's
+# own mergemyancestors (the original gives people each other's sources):
 #   ./shoebox.sh getmyancestors -u USER -i KWZX-123 -a 6 -o tree.ged
 #   ./shoebox.sh mergemyancestors -i a.ged b.ged -o both.ged
 set -e
@@ -30,8 +31,9 @@ case "${1:-}" in
                             exit 2 ;;
            esac
            podman image exists localhost/shoebox:latest || "$0" build
+           [ "$tool" = mergemyancestors ] && tool="python /app/fsjobs.py"
            tty=; [ -t 0 ] && [ -t 1 ] && tty=-it
            exec podman run --rm $tty --userns=keep-id --user "$(id -u):$(id -g)" -e HOME=/tmp \
-             -v "$HERE:/work:Z" -w /work localhost/shoebox:latest "$tool" "$@" ;;
+             -v "$HERE:/work:Z" -w /work localhost/shoebox:latest $tool "$@" ;;
   *)       echo "usage: $0 build|start|stop|restart|logs|status|getmyancestors ...|mergemyancestors ..."; exit 2 ;;
 esac

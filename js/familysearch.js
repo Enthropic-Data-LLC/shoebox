@@ -189,6 +189,7 @@ async function poll() {
       $('fsStage').textContent = st.merged ? `Done: added ${Math.max(0, count - before)} people (${count} in the tree now)` : `Done: ${count} people`;
       $('fsWait').className = 'fsmsg ok';
       $('fsWait').textContent = st.missing?.length ? `FamilySearch didn't find ${st.missing.join(', ')}.` : 'The tree is loaded and remembered in this browser.';
+      if (st.notice) $('fsWait').textContent += ` ${st.notice}.`;
       $('fsSave').hidden = false;
     } catch (e) {
       $('fsStage').textContent = 'Downloaded, but it would not load';

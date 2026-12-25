@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Combining trees no longer gives people each other's sources. Each file numbers its sources from 1,
+  and those numbers clashed. Every merge is now checked, and stops if any source would move. Trees
+  combined by 0.1.0 can't be fully repaired: citations that can't be told apart are left out, so
+  combine the original downloads again if you have them.
+- `shoebox.sh mergemyancestors` uses Shoebox's merge, and never overwrites a file.
 - Adding a FamilySearch download to your tree no longer repeats events and other names that were
   already there. Adding another download also clears repeats made by earlier versions.
 - Adding a FamilySearch download to your tree no longer drops people when the tree file has blank
