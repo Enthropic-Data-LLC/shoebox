@@ -121,6 +121,21 @@ until they finish. A download can be added to the loaded tree; people are matche
   tens of minutes.
 - Use it for your own family research, within FamilySearch's terms of use.
 
+### getmyancestors on the command line
+
+The container also carries getmyancestors' own command-line tools. They run in a throwaway
+container that sees only the folder you're in, and write files as you:
+
+```sh
+./shoebox.sh getmyancestors -u USERNAME -i KWZX-123 -a 6 -d 2 -m --no-sources --no-notes -o tree.ged
+./shoebox.sh mergemyancestors -i tree1.ged tree2.ged -o combined.ged
+```
+
+Leave out `-p` and you'll be asked for the password, so it isn't saved in your shell history. To keep
+the usual command names, put a two-line script named `getmyancestors` on your `PATH` that runs
+`exec /path/to/shoebox/shoebox.sh getmyancestors "$@"`. If getmyancestors is stopped part-way it
+still writes what it has: the people fetched last come out with no family links.
+
 ## Privacy
 
 | What | Where it's kept |

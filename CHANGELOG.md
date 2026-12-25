@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `shoebox.sh getmyancestors` and `shoebox.sh mergemyancestors` run getmyancestors' command-line
+  tools from the container, in the current folder.
+
 ## 0.1.0 (2026-12-25)
 
 First public release.
