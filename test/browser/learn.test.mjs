@@ -72,11 +72,14 @@ test('learns from linked pictures, asks first, then recognises people', async (t
   await page.fill('#card-1 [data-act=pick]', 'Bo Test');
   await page.dispatchEvent('#card-1 [data-act=pick]', 'change');
   assert.deepEqual((await prints(page))['Bo Test'], [['you', false, 128]]);
-  await page.click('#card-1 [data-act=undo]');
-  assert.deepEqual(Object.keys(await prints(page)), ['Al Test']);
-
-  // It all survives a reload, and read pictures aren't asked for again.
-  await page.reload();
+  // It all survives a reload, even one straight after a change, and read pictures aren't asked for again.
+  assert.deepEqual(await page.evaluate(() => {
+    document.querySelector('#card-1 [data-act=undo]').click();
+    const left = Object.values(window.kinlens.state.memory).map((v) => v.name);
+    location.reload();
+    return left;
+  }), ['Al Test']);
+  await page.waitForTimeout(500);
   await page.waitForFunction(() => /1 person/.test(document.getElementById('knownBtn').textContent), null, { timeout: 200000 }); // models warm up again: slow without a graphics card
   await page.click('#knownBtn');
   assert.match(await page.textContent('#learnWeb'), /Load 1 picture from/);

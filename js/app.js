@@ -828,22 +828,36 @@ $('forgetBtn').addEventListener('click', () => {
 
 // ---------- saved tree and known faces (IndexedDB, one record each) ----------
 
-function idb(op, value, store = 'tree', key = 'current') {
-  return new Promise((resolve, reject) => {
+// The database stays open, so that a change is on its way as soon as it's made: opening it for every
+// save lost the last change if the page was reloaded at once.
+let db = null, dbOpening = null;
+function openDb() {
+  return dbOpening ||= new Promise((resolve, reject) => {
     const open = indexedDB.open('kinlens', 2);
     open.onupgradeneeded = () => {
       for (const name of ['tree', 'faces']) if (!open.result.objectStoreNames.contains(name)) open.result.createObjectStore(name);
     };
-    open.onerror = () => reject(open.error);
+    open.onerror = () => { dbOpening = null; reject(open.error); };
     open.onsuccess = () => {
-      const db = open.result;
-      const tx = db.transaction(store, op === 'get' || op === 'all' ? 'readonly' : 'readwrite');
-      const st = tx.objectStore(store);
-      const req = op === 'all' ? st.getAll(IDBKeyRange.bound(key, `${key}\uffff`)) : op === 'clear' ? st.clear() : op === 'get' ? st.get(key) : op === 'put' ? st.put(value, key) : st.delete(key);
-      tx.oncomplete = () => { db.close(); resolve(req.result); };
-      tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+      db = open.result;
+      const lost = () => { db = null; dbOpening = null; };
+      db.onclose = lost;
+      db.onversionchange = () => { db.close(); lost(); };
+      resolve();
     };
   });
+}
+function idb(op, value, store = 'tree', key = 'current') {
+  const go = () => new Promise((resolve, reject) => {
+    const reading = op === 'get' || op === 'all';
+    const tx = db.transaction(store, reading ? 'readonly' : 'readwrite');
+    const st = tx.objectStore(store);
+    const req = op === 'all' ? st.getAll(IDBKeyRange.bound(key, `${key}\uffff`)) : op === 'clear' ? st.clear() : op === 'get' ? st.get(key) : op === 'put' ? st.put(value, key) : st.delete(key);
+    tx.oncomplete = () => resolve(req.result);
+    tx.onerror = tx.onabort = () => reject(tx.error);
+    if (!reading) tx.commit?.();
+  });
+  return db ? go() : openDb().then(go);
 }
 
 // ---------- start ----------

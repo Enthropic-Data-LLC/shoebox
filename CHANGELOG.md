@@ -30,6 +30,7 @@
 - Saved faces from older versions are read again from their little pictures. Any that can't be are marked
   in *Known faces*; confirm those people again in a photo.
 - Reloading the page while the face models were still loading could stop faces from ever being found.
+- Reloading the page right after a change could lose that change.
 - Confirming the same choice twice no longer leaves the face saved after *Undo*.
 - `npm ci` and the container build now also fetch the SFace model (38 MB, checked against a fixed
   fingerprint).
