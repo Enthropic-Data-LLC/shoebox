@@ -10,6 +10,9 @@ Match the faces in a photo to the people in your family tree, in your browser.</
 <a href="https://github.com/Enthropic-Data-LLC/shoebox/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/Enthropic-Data-LLC/shoebox/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
+<p align="center"><strong><a href="https://shoebox.enthropicdata.com">Try it online: shoebox.enthropicdata.com</a></strong><br>
+Free during the beta, with no account. It includes a made-up family to try.</p>
+
 ![Shoebox with a sample tree loaded](docs/screenshot.png)
 
 Most families have a shoebox of prints with nothing written on the back. Shoebox finds the faces
@@ -21,6 +24,10 @@ photo gets a likely date, a place and an occasion, each with an honest measure o
 Your photos, your tree and the faces it learns **stay on your computer**. The face reading runs in
 the browser. The only thing that goes over the internet is an optional download from
 FamilySearch, and, if you ask for them, pictures your tree file links to.
+
+The online copy works the same way: your browser does the work, and the site never receives your photos or
+tree. It handles single photos for now. For whole picture folders or FamilySearch, run your own copy as
+described below.
 
 ## Features
 
