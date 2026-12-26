@@ -70,3 +70,14 @@ test('"someone not in this tree" is always possible', () => {
   const r = matchFaces([{ age: 60, gender: 'female', genderScore: 0.9, quality: 1 }], tree, { dateText: '1890', anchors: new Map() });
   assert.ok(r.results[0].unknownProb > 0.5, `nobody in the tree was 60 in 1890: unknown ${r.results[0].unknownProb}`);
 });
+
+test('someone already named in other pictures stands out in a big tree, if the face fits', () => {
+  const people = new Map(tree.people);
+  const g = byName('George Hollis');
+  for (let i = 0; i < 5000; i++) people.set(`x${i}`, { ...g, id: `x${i}`, name: `Other ${i}`, parents: [], children: [], spouses: [] });
+  const run = (lr) => { const r = matchFaces([faces[0]], { ...tree, people }, { anchors: new Map(), likeness: (i, id) => (id === g.id ? { sim: 0, lr } : null) }).results[0];
+    return r.candidates.find((c) => c.person.id === g.id).prob; };
+  assert.ok(run(60) > 0.4, `fits: ${run(60)}`);
+  assert.ok(run(4) < 0.2, `only a family likeness: ${run(4)}`);
+  assert.ok(run(0.2) < 0.02, `does not fit: ${run(0.2)}`);
+});

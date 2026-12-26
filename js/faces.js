@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Enthropic Data LLC
-// Face detection, age/gender estimation and face fingerprints, all in the browser (Human library).
+// Face detection, age/gender estimation and face fingerprints, all in the browser (Human and
+// face-api libraries, and SFace for the fingerprints).
 // Grainy or small photos: equalize contrast, also scan enlarged overlapping tiles for small faces,
 // and give every face a quality score (size, sharpness, detector confidence).
 
@@ -10,6 +11,7 @@ const config = {
   modelBasePath: new URL('../node_modules/@vladmandic/human/models/', import.meta.url).href,
   backend: 'webgl',
   cacheSensitivity: 0, // every call is a different image
+  cacheModels: false, // a reload during the first load left a broken copy in the browser, and faces then never loaded
   debug: false,
   filter: { enabled: true, equalization: true, flip: false },
   face: {
@@ -27,9 +29,13 @@ const config = {
 };
 
 let human = null;
+let printer = null; // fingerprint model (SFace); null if its file is missing
+let ort = null;
 let faceapi = null; // second library, used for its age/gender model (finer ages than Human's)
-export async function loadModels(onStatus = () => {}) {
-  if (human) return human;
+// Loaded once; everyone who asks waits for the same load to finish. A failed load can be retried.
+let loading = null;
+export const loadModels = (onStatus = () => {}) => (loading ??= load(onStatus).catch((e) => { loading = null; throw e; }));
+async function load(onStatus) {
   onStatus('Loading face models…');
   human = new Human(config);
   await human.load();
@@ -37,13 +43,65 @@ export async function loadModels(onStatus = () => {}) {
   await faceapi.tf.setBackend('webgl');
   await faceapi.tf.ready();
   await faceapi.nets.ageGenderNet.loadFromUri(new URL('../node_modules/@vladmandic/face-api/model', import.meta.url).href);
+  try {
+    ort = await import('../node_modules/onnxruntime-web/dist/ort.wasm.min.mjs');
+    ort.env.wasm.wasmPaths = new URL('../node_modules/onnxruntime-web/dist/', import.meta.url).href;
+    ort.env.wasm.numThreads = 1;
+    printer = await ort.InferenceSession.create(new URL('../models/sface.onnx', import.meta.url).href, { executionProviders: ['wasm'], logSeverityLevel: 3 });
+  } catch (e) { console.warn('Faces can\'t be recognised between photos: the fingerprint model is missing. Run: node tools/get-models.mjs', e); }
   onStatus('Warming up…');
   await human.warmup();
   onStatus('');
   return human;
 }
 
-export const similarity = (a, b) => human.match.similarity(a, b);
+// Can faces be fingerprinted? (Everything else works without it.)
+export const canFingerprint = () => !!printer;
+
+// The models are shared: read one photo at a time, in the order asked.
+let queue = Promise.resolve();
+const exclusive = (fn) => (...args) => (queue = queue.catch(() => {}).then(() => fn(...args)));
+
+// ---------- fingerprints ----------
+// SFace expects the eyes, nose and mouth corners at these places in a 112 x 112 picture.
+const PRINT_SIZE = 112;
+const PLACES = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]];
+
+// Turn and scale `src` so the face's landmarks (from Human's face mesh) land on PLACES.
+function aligned(src, mesh) {
+  const mid = (...ids) => [0, 1].map((k) => ids.reduce((a, i) => a + mesh[i][k], 0) / ids.length);
+  const pts = [mid(33, 133, 159, 145), mid(362, 263, 386, 374), mesh[1], mesh[61], mesh[291]];
+  const mean = (list, k) => list.reduce((a, q) => a + q[k], 0) / list.length;
+  const [mx, my, ux, uy] = [mean(pts, 0), mean(pts, 1), mean(PLACES, 0), mean(PLACES, 1)];
+  let a = 0, b = 0, d = 0;
+  pts.forEach(([px, py], i) => {
+    const x = px - mx, y = py - my, u = PLACES[i][0] - ux, v = PLACES[i][1] - uy;
+    a += x * u + y * v; b += x * v - y * u; d += x * x + y * y;
+  });
+  if (!d) return null;
+  a /= d; b /= d;
+  const c = document.createElement('canvas');
+  c.width = c.height = PRINT_SIZE;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  g.setTransform(a, b, -b, a, ux - (a * mx - b * my), uy - (b * mx + a * my));
+  g.drawImage(src, 0, 0);
+  return c;
+}
+
+async function fingerprint(canvas, mesh) {
+  if (!printer || !(mesh?.length > 400)) return null;
+  const c = aligned(canvas, mesh);
+  if (!c) return null;
+  const d = c.getContext('2d').getImageData(0, 0, PRINT_SIZE, PRINT_SIZE).data;
+  const n = PRINT_SIZE * PRINT_SIZE;
+  const rgb = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) rgb[k * n + i] = d[4 * i + k];
+  const out = await printer.run({ [printer.inputNames[0]]: new ort.Tensor('float32', rgb, [1, 3, PRINT_SIZE, PRINT_SIZE]) });
+  const e = Float32Array.from(out[printer.outputNames[0]].data);
+  const len = Math.hypot(...e);
+  return len > 0 && isFinite(len) ? e.map((v) => v / len) : null;
+}
 
 // Draw the photo onto a working canvas at a sensible size (EXIF orientation is applied by the browser).
 export function workCanvas(img) {
@@ -170,7 +228,7 @@ const detectFull = async (input, loose = false) => (await human.detect(input, lo
  * tiles): smoothing rescues faces in grainy scans, tiles rescue small faces in group shots.
  * Stage 2 reads age, gender and the face fingerprint once per face found.
  */
-export async function detectFaces(img, onProgress = () => {}, { thorough = false } = {}) {
+export const detectFaces = exclusive(async (img, onProgress = () => {}, { thorough = false } = {}) => {
   await loadModels(onProgress);
   const { canvas: src, scale } = workCanvas(img);
   const hits = [];
@@ -238,7 +296,7 @@ export async function detectFaces(img, onProgress = () => {}, { thorough = false
     if (!out.some((o) => iou(o.box, f.box) > 0.3 || overlapSmall(o.box, f.box) > 0.6)) out.push(f);
   }
   return out.sort((a, b) => a.box[0] - b.box[0]);
-}
+});
 
 const VERIFY = 0.3; // minimum face-model confidence to keep an automatic detection
 const CROP = 384;   // stage-2 crop size (px, square)
@@ -327,7 +385,7 @@ async function readFace(img, src, scale, box, source, grainy = true, loose = fal
         const rx = flip ? CROP - r.box[0] - r.box[2] : r.box[0];
         const b = [x + rx / s, y + r.box[1] / s, r.box[2] / s, r.box[3] / s];
         const d = Math.hypot(b[0] + b[2] / 2 - cx, b[1] + b[3] / 2 - cy);
-        if (d < bestD) { bestD = d; best = { r, b, blur, flip, mult, score: r.faceScore ?? r.score ?? 0 }; }
+        if (d < bestD) { bestD = d; best = { r, b, blur, flip, mult, canvas: base, score: r.faceScore ?? r.score ?? 0 }; }
       }
       if (best && bestD < Math.max(box[2], box[3]) * 0.6) reads.push(best);
     }
@@ -369,7 +427,7 @@ async function readFace(img, src, scale, box, source, grainy = true, loose = fal
     ageModel: fa ? 'face-api' : 'human',
     gender: gW ? (pMale >= 0.5 ? 'male' : 'female') : 'unknown',
     genderScore: gW ? Math.max(pMale, 1 - pMale) : null,
-    embedding: embedFrom.r.embedding?.length ? Array.from(embedFrom.r.embedding) : null,
+    embedding: await fingerprint(embedFrom.canvas, embedFrom.r.mesh),
     quality: qual.q, qualityInfo: qual,
   };
 }
@@ -397,7 +455,7 @@ function unreadFace(img, boxOrig, score) {
  * Analyze a box the user drew (original-photo pixels). If no face is seen in it, returns the
  * box with no estimates so the user can fill them in.
  */
-export async function analyzeBox(img, box) {
+export const analyzeBox = exclusive(async (img, box) => {
   await loadModels();
   const { canvas: src, scale } = workCanvas(img);
   currentGrain = photoGrain(img);
@@ -409,10 +467,10 @@ export async function analyzeBox(img, box) {
   rough.source = 'manual';
   if (rough.age == null) rough.note = 'no face found in box — set age and gender by hand';
   return rough;
-}
+});
 
 // Small square thumbnail data URL for a face.
-export function faceThumb(img, box, size = 96) {
+export function faceThumb(img, box, size = 160) { // big enough to read again if the model ever changes
   const pad = 0.25;
   const x = Math.max(0, box[0] - box[2] * pad), y = Math.max(0, box[1] - box[3] * pad);
   const w = Math.min(img.naturalWidth - x, box[2] * (1 + 2 * pad)), h = Math.min(img.naturalHeight - y, box[3] * (1 + 2 * pad));

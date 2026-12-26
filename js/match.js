@@ -13,6 +13,7 @@ import { parseDate, relationPathsFrom, relationLabel, placeTokens } from './gedc
 const NOW = new Date().getFullYear() + new Date().getMonth() / 12;
 const EARLIEST = 1840; // photography barely existed before this
 const KIN_SHARE = 0.6; // share of the in-tree chance for relatives of confirmed people
+const KNOWN_SHARE = 0.05, KNOWN_MAX = 0.5; // ...for each person already named in other pictures, and for all of them
 const UNKNOWN_SHARE = 0.25; // prior mass for "not in this tree"
 
 const normCdf = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
@@ -241,7 +242,7 @@ function placeAffinity(p, ctx, Y) {
 /**
  * faces:  [{age, gender: 'male'|'female'|'unknown', genderScore}]
  * ctx:    {dateText, placeText, anchors: Map(faceIndex -> personId), excluded: Map(faceIndex -> Set(personId)),
- *          likeness: (faceIndex, personId) => similarity 0..1 | null}
+ *          likeness: (faceIndex, personId) => {sim, lr} | null} (see catalog.js)
  * tree:   result of parseGedcom
  * returns {year, faces: [{candidates:[{person, prob, ...reasons}], unknownProb}]}
  */
@@ -317,11 +318,11 @@ export function matchFaces(faces, tree, ctx) {
       const pa = placeAffinity(p, pctx, year.mean);
       const lPlace = pa ? (pa.e ? 1 + 3 * pa.s : 0.8) : 1;
       // face likeness to their confirmed photos
-      const sim = ctx.likeness ? ctx.likeness(fi, p.id) : null;
-      const lFace = sim == null ? 1 : Math.min(Math.max(Math.exp(12 * (sim - 0.5)), 0.2), 40);
+      const like = ctx.likeness ? ctx.likeness(fi, p.id) : null;
+      const lFace = like ? like.lr : 1;
       const k = kin.get(p.id);
       const other = lSex * lPlace * lFace * k.mult;
-      rows.push({ person: p, score: lAge * other, other, vec, lAge, lAlive, ageAtMean, lSex, place: pa, sim, kin: k });
+      rows.push({ person: p, score: lAge * other, other, vec, lAge, lAlive, ageAtMean, lSex, place: pa, like, kin: k });
     }
     // Family photos are mostly family: once someone is confirmed, their close relatives (up to
     // first cousins and in-laws, 4 steps) together get at least KIN_SHARE of the chance, however
@@ -335,6 +336,18 @@ export function matchFaces(faces, tree, ctx) {
       if (kinMass > 0 && restMass > 0 && kinMass / all < KIN_SHARE) {
         const fk = (KIN_SHARE * all) / kinMass, fr = ((1 - KIN_SHARE) * all) / restMass;
         for (const r of rows) { const f = r.kin.mult >= 2 ? fk : fr; r.score *= f; r.other *= f; r.groupW = f; }
+      }
+    }
+    // The same goes for people already named in other pictures: someone's photos keep showing the
+    // same people. How well the face fits (like.lr) then decides, up or down.
+    const known = rows.filter((r) => r.like);
+    if (known.length) {
+      const massOf = (r) => r.lAlive * r.kin.mult * placeW(r) * (r.groupW || 1);
+      const all = rows.reduce((a, r) => a + massOf(r), 0), mine = known.reduce((a, r) => a + massOf(r), 0);
+      const share = Math.min(KNOWN_MAX, KNOWN_SHARE * known.length);
+      if (mine > 0 && mine < all && mine / all < share) {
+        const up = (share * all) / mine, down = ((1 - share) * all) / (all - mine);
+        for (const r of rows) { const w = r.like ? up : down; r.score *= w; r.other *= w; r.groupW = (r.groupW || 1) * w; }
       }
     }
     // Normalize: people share (1 - UNKNOWN_SHARE) of prior mass, weighted by kin/place priors.
@@ -578,6 +591,12 @@ export function explain(row, face, year) {
   const gap = (n) => { const g = Math.round(Math.abs(n.real)); return g < 3 ? 'same age as' : `${g} yrs ${n.real > 0 ? 'older than' : 'younger than'}`; };
   if (clashes.length) out.push({ tone: 'bad', text: `age gap doesn't fit ${who(clashes[0])}` });
   if (fits.length) out.push({ tone: 'good', text: `${gap(fits[0])} ${who(fits[0])} — fits` });
-  if (row.sim != null) out.push({ tone: row.sim > 0.55 ? 'good' : row.sim < 0.42 ? 'bad' : 'meh', text: `face ${Math.round(row.sim * 100)}% like their saved faces` });
+  if (row.like) {
+    const { lr } = row.like;
+    out.push(lr >= 8 ? { tone: 'good', text: 'looks like their saved faces' }
+      : lr >= 1.5 ? { tone: 'good', text: 'a bit like their saved faces' }
+        : lr <= 0.4 ? { tone: 'bad', text: 'not much like their saved faces' }
+          : { tone: 'meh', text: 'may or may not be like their saved faces' });
+  }
   return out;
 }

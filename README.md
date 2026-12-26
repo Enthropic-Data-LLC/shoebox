@@ -20,7 +20,7 @@ photo gets a likely date, a place and an occasion, each with an honest measure o
 
 Your photos, your tree and the faces it learns **stay on your computer**. The face reading runs in
 the browser. The only thing that goes over the internet is an optional download from
-FamilySearch, and, if you turn it on, portraits your tree file links to.
+FamilySearch, and, if you ask for them, pictures your tree file links to.
 
 ## Features
 
@@ -38,8 +38,17 @@ FamilySearch, and, if you turn it on, portraits your tree file links to.
   a new baby). Each comes with a confidence level and a caption ready to copy.
 - **Occasions.** Tell it the photo is from a wedding and it looks for weddings in the family of the
   people you've identified, then favours the couple and their families.
-- **Learns faces.** People you confirm are remembered (only in your browser), so they're spotted in
-  your next photo. You can review and remove saved faces.
+- **Learns faces.** People you confirm are remembered (in your browser, and in your pictures folder if you open one), so they're spotted in
+  your next photo. Each person keeps faces from different ages, so the years in between can link a child
+  to the same person grown old. You can review and remove saved faces.
+- **Tags kept beside your pictures.** Open a folder and names, face positions, dates and places are saved
+  in small files next to the pictures. The pictures are never changed, and other photo programs can read
+  the tags.
+- **Gets better as you go.** Each person you confirm is looked for in every picture already read, and
+  clicking a suggestion shows the pictures that person was already named in, beside the face you're
+  deciding on.
+- **Learns from your tree's pictures (optional).** *Known faces* can read the pictures attached to people
+  in your tree, from the web or from a folder on your computer, and asks you to check each face first.
 - **FamilySearch downloads (optional).** Log in and fetch a tree straight from
   [FamilySearch](https://www.familysearch.org/), or add relatives to the one you have. Confirming
   a face can "circle out" from that person to their brothers, sisters, cousins and in-laws, so the
@@ -86,15 +95,30 @@ generations, then add any photo of a few people.
 The page has a short guide built in ("How to use Shoebox"). In brief:
 
 1. **Load your family tree**: a `.ged` file, or *Download from FamilySearch…*
-2. **Add a photo.** Use *＋ Mark a face* for faces it missed and *Look harder* for small ones.
+2. **Add a photo**, or *Open a pictures folder…* to work through many: *Find the faces* reads them all,
+   and your tags are saved beside them. Saving into a folder needs Chrome or Edge; other browsers
+   download one catalog file for you to keep there. Use *＋ Mark a face* for faces it missed and *Look
+   harder* for small ones.
 3. **Say what you know**, even roughly: when (`1920s`, `about 1915`, `1945–1955`), where, and
    the occasion. A scan's file date is the scan date, so check the *When* box.
-4. **Go through the faces.** ✓ confirms a person, ✕ rules one out, *That's it* marks someone not in
-   your tree. You can also type an age for a face: `35`, `30–45`, `40s`, `late 30s`, `child`,
+4. **Go through the faces.** Click a suggestion to see that person's other pictures, and drag those into
+   age order. ✓ confirms a person, ✕ rules one out, *That's it* marks someone not in your tree. To name
+   someone yourself, type a name or an ID number. You can also type an age for a face: `35`, `30–45`, `40s`, `late 30s`, `child`,
    `teen`, `elderly`, `60+`.
 5. **Start with the face you're surest of.** One confirmed person pins down the date and puts their
    relatives first for the other faces.
 6. **Read "What the photo tells us"** and copy the caption.
+7. **Look in *Known faces*** for matches found in your other pictures, and say yes or no to each.
+
+### Files kept with your pictures
+
+| File | What's in it |
+|---|---|
+| `shoebox-catalog.json`, one per folder | Everything Shoebox needs to carry on: who is where, face fingerprints, age order, and what you changed when. Keep it private. |
+| `NAME.jpg.xmp`, one per tagged picture | Names, FamilySearch IDs, face positions, date, place and caption, in the standard XMP form. People who may be living are left out unless you choose otherwise. |
+
+Delete these files and the folder is as it was. Pictures are recognised by their contents, so renaming or
+moving one inside the folder keeps its tags in the catalog; the `.xmp` file has to be moved with it.
 
 ### How sure is it?
 
@@ -143,9 +167,11 @@ still writes what it has: the people fetched last come out with no family links.
 
 | What | Where it's kept |
 |---|---|
-| Photos | Only in the open page. Never uploaded or saved. |
+| Photos | Never uploaded or changed. Shoebox keeps only a small copy, to show beside other faces (see the next row). |
+| Your tags, face fingerprints and small copies of your pictures | Your browser's storage. If you open a folder: also `shoebox-catalog.json` and `.xmp` files in that folder. |
 | Family tree | Your browser's storage (IndexedDB), if *Remember this tree* is on. |
-| Confirmed faces (face fingerprints and a small thumbnail) | Your browser's storage, if *Learn faces I confirm* is on. You can review them under *Known faces*. |
+| Confirmed faces (face fingerprints and a small thumbnail) | Your browser's storage, if *Remember my pictures' tags and learn faces I confirm* is on. You can review them under *Known faces*. |
+| Faces read from your tree's pictures, waiting for your yes | Your browser's storage, only if you press the button in *Known faces*. The websites that hold the pictures see your internet address and which ones were asked for. |
 | FamilySearch password | The local server's memory during a login. Never saved. |
 | FamilySearch login token, last IDs used, people already searched around | Your browser's storage; the token goes when the tab closes. |
 
@@ -153,6 +179,10 @@ still writes what it has: the people fetched last come out with no family links.
 choices stay. The face models are served from your own copy, so the page makes no requests to other
 sites unless you turn on *Show portraits linked in the tree*. Those sites can then see your internet
 address and which pictures were asked for.
+
+**Before sharing a folder of pictures, leave out `shoebox-catalog.json`.** It holds face fingerprints and
+the names of everyone you tagged, living people included. *Forget everything* clears this browser, not the
+files in your folders; delete those yourself.
 
 ## How it works
 
@@ -179,6 +209,18 @@ tree.ged ──► gedcom.js ──► people, families, dated & placed events �
   like faces confirmed before. A beam search then scores whole groups (face 1 = A, face 2 = B…) on
   one shared year and on how the age gaps fit. Occasions add weight to the years of family
   weddings, deaths or births.
+- **`js/catalog.js`**: the catalog of known faces: up to 24 fingerprints per person, chosen to keep a
+  spread of ages, compared one by one. It also decides who is who in a linked picture, and leaves
+  unclear ones out. Young children and poor readings count for less, because the model confuses them.
+- **`js/album.js`, `js/folder.js`, `js/compare.js`**: a record for each picture, known by its contents so
+  that renaming is safe; the look-back; the files kept in the folder; and the compare view. Looking back
+  needs a stronger likeness than a tagged picture does, and holds off if a relative fits about as well.
+  A catalog that can't be read, or an `.xmp` file from another program, is never overwritten.
+- **`js/ageorder.js`**: puts a person's pictures in age order. Once you've ordered them, each age becomes
+  the closest one to the face reading that fits the order, and dated pictures count most.
+- **`js/learn.js`, `portraits.py`**: read the tree's pictures. Browsers can't read other sites'
+  pictures, so the local server fetches them: public websites only, never your own network, and only
+  real picture files.
 - **`js/facts.js`**: turns the year estimate and confirmed people into "what the photo tells us"
   with confidence levels.
 - **`js/familysearch.js`, `fsjobs.py`, `serve.py`**: the FamilySearch dialog, download jobs, and a
@@ -203,7 +245,8 @@ out of issues; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```
 index.html, css/, js/   the app (browser)
-serve.py, fsjobs.py     local server and FamilySearch downloads
+serve.py, fsjobs.py, portraits.py   local server, FamilySearch downloads, linked pictures
+models/                 the fingerprint model (fetched by tools/get-models.mjs)
 img/                    logo and mock photos (drawn by tools/make_art.py)
 test/                   tests and the sample tree
 Containerfile           image: face models + app + server, nothing else
@@ -212,7 +255,8 @@ Containerfile           image: face models + app + server, nothing else
 ## Credits
 
 - [Human](https://github.com/vladmandic/human) and [face-api](https://github.com/vladmandic/face-api)
-  by Vladimir Mandic (MIT), for face detection, fingerprints, age and sex.
+  by Vladimir Mandic (MIT), for face detection, age and sex.
+- [SFace](https://github.com/opencv/opencv_zoo) from the OpenCV Zoo (Apache-2.0), for face fingerprints.
 - [getmyancestors](https://github.com/Linekio/getmyancestors) by Giulio Genovese and contributors
   (GPL-3.0), for FamilySearch downloads. Shoebox's tree merging is adapted from its
   `mergemyancestors`.

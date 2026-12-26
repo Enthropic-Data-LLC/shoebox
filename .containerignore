@@ -2,7 +2,9 @@
 .git/
 node_modules/
 test/
-tools/
+tools/*
+!tools/get-models.mjs
+models/
 docs/
 *.ged
 *.log

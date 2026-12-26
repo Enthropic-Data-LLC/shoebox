@@ -5,6 +5,7 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "postinstall": "node tools/get-models.mjs",
     "test": "node --test test/*.test.mjs && python3 -m unittest discover -s test",
     "test:browser": "node --test --test-timeout=300000 test/browser/*.test.mjs",
     "test:all": "npm test && npm run test:browser",
@@ -27,7 +28,8 @@
   "homepage": "https://github.com/Enthropic-Data-LLC/shoebox#readme",
   "dependencies": {
     "@vladmandic/face-api": "^1.7.15",
-    "@vladmandic/human": "^3.3.6"
+    "@vladmandic/human": "^3.3.6",
+    "onnxruntime-web": "1.31.1"
   },
   "engines": {
     "node": ">=20"

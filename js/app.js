@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Enthropic Data LLC
 import { initFamilySearch, fetchFamily, fsAvailable, circleOut, forgetFamilySearch } from './familysearch.js';
-import { parseGedcom, lifespanText } from './gedcom.js';
+import { parseGedcom, lifespanText, bornText, findById, idOfKey, idText } from './gedcom.js';
 import { matchFaces, explain, ageRange, parseAgeRange, fmtRange } from './match.js';
-import { detectFaces, analyzeBox, faceThumb, loadModels, similarity } from './faces.js';
+import { detectFaces, analyzeBox, faceThumb, loadModels, canFingerprint } from './faces.js';
+import * as catalog from './catalog.js';
+import { initLearning, recheck, forgetLearning, renderLearning, refsForgotten } from './learn.js';
+import { MODEL, newId, readable } from './catalog.js';
+import { forgetAlbum, forgetPrint, initAlbum, lookBackFor, opened, photos, render as renderFolder, savePhoto, savePreview } from './folder.js';
+import { ageLine } from './ageorder.js';
+import { hashOf } from './sha256.js';
+import { initCompare, openCompare, namedIn, pictureCount, renderCompare } from './compare.js';
 import { readExif } from './exif.js';
 import { photoFacts, captionParts } from './facts.js';
 
@@ -15,6 +22,7 @@ const KEY = { ged: 'kinlens.gedcom', gedName: 'kinlens.gedname', faces: 'kinlens
 const state = {
   tree: null, gedName: '',
   img: $('photo'), photoName: '', exif: {},
+  hash: '', path: '', size: 0, ready: false, // the open picture; ready once its faces are read
   faces: [],                // detected or drawn faces
   anchors: new Map(),       // faceIndex -> personId (confirmed)
   excluded: new Map(),      // faceIndex -> Set(personId) ("not them")
@@ -61,48 +69,45 @@ function loadTree(text, name, remember = $('rememberTree').checked) {
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((p) => `<option value="${esc(pickValue(p))}">`).join('');
   for (const [fi, pid] of state.anchors) if (!tree.people.has(pid)) state.anchors.delete(fi);
+  resolveSaved();
   saveMemory();
   update();
   return tree.people.size;
 }
 
-const pickValue = (p) => `${p.name} (${lifespanText(p)}) ${p.id}`;
+const pickValue = (p) => `${p.name} (${bornText(p)}) ${idText(p)}`;
 function pickedPerson(value) {
-  const m = value.match(/(@[^@]+@)\s*$/);
-  if (m && state.tree.people.has(m[1])) return state.tree.people.get(m[1]);
+  if (!value.trim() || !state.tree) return null;
   const exact = [...state.tree.people.values()].filter((p) => p.name.toLowerCase() === value.trim().toLowerCase());
-  return exact.length === 1 ? exact[0] : null;
+  return exact.length === 1 ? exact[0] : exact.length ? null : findById(state.tree.people, value);
 }
 
 // ---------- known faces ----------
-// state.memory: personKey -> { name, life, faces: [{ e (fingerprint), thumb, photo, date, at }] }
+// state.memory is the catalog: what it holds and how faces are compared is in catalog.js.
 // Kept in IndexedDB (localStorage fills up after a few dozen people); keyed by a person key that
 // survives re-downloads of the tree, with the name kept too so the list reads without a tree.
 
-const round3 = (v) => Math.round(v * 1000) / 1000;
-const sameFace = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-
-function normalizeMemory(m) {
-  // Older versions stored bare fingerprints with no name or picture.
-  for (const [k, v] of Object.entries(m || {})) {
-    if (Array.isArray(v)) m[k] = { name: null, life: '', faces: v.map((e) => ({ e })) };
-  }
-  return m || {};
-}
 async function loadMemory() {
   let m = await idb('get', undefined, 'faces').catch(() => null);
   if (!m) { try { m = JSON.parse(localStorage.getItem(KEY.faces) || 'null'); } catch { m = null; } }
-  state.memory = normalizeMemory(m);
+  state.memory = catalog.normalize(m);
 }
 function saveMemory() {
   idb('put', state.memory, 'faces').then(() => localStorage.removeItem(KEY.faces)).catch(() => {
     $('memoryNote').textContent = 'Could not save known faces in this browser.';
   });
-  const n = Object.keys(state.memory).length;
-  $('knownBtn').textContent = n ? `Known faces (${n} ${n === 1 ? 'person' : 'people'})` : 'Known faces';
+  const n = Object.values(state.memory).filter((v) => v.faces.some((p) => !p.wait)).length;
+  const w = catalog.waiting(state.memory).length;
+  const parts = [n && `${n} ${n === 1 ? 'person' : 'people'}`, w && `${w} to check`].filter(Boolean);
+  $('knownBtn').textContent = `Known faces${parts.length ? ` (${parts.join(', ')})` : ''}`;
 }
 const personKey = (pid) => state.tree?.people.get(pid)?.key || pid;
-const keyToId = (key) => { for (const p of state.tree?.people.values() || []) if (p.key === key) return p.id; return null; };
+let keyIndex = { tree: null, map: new Map() };
+const peopleByKey = () => {
+  if (keyIndex.tree !== state.tree) keyIndex = { tree: state.tree, map: new Map([...(state.tree?.people.values() || [])].map((p) => [p.key, p])) };
+  return keyIndex.map;
+};
+const keyToId = (key) => peopleByKey().get(key)?.id || null;
 
 function migrateMemory(tree) {
   let changed = false;
@@ -124,72 +129,113 @@ function migrateMemory(tree) {
   if (changed) saveMemory();
 }
 
+const asPrint = (f) => ({ e: f.embedding, age: f.age, q: f.quality });
+const describe = (p) => ({ name: p.name, life: lifespanText(p) });
+
 function remember(face, pid) {
   if (!$('rememberFaces').checked || !face.embedding) return;
-  const p = state.tree.people.get(pid);
   const key = personKey(pid);
-  const entry = state.memory[key] || (state.memory[key] = { name: p.name, life: lifespanText(p), faces: [] });
-  entry.name = p.name; entry.life = lifespanText(p);
-  // Store compactly (3 decimals), keep the 12 most recent.
-  entry.faces.push({ e: face.embedding.map(round3), thumb: face.thumb, photo: state.photoName,
-    date: $('dateText').value.trim(), at: Date.now() });
-  if (entry.faces.length > 12) entry.faces.shift();
+  dropWaiting((p) => p.pic === state.hash && p.faceId === face.id);
+  const { print, added } = catalog.add(state.memory, key, describe(state.tree.people.get(pid)), {
+    ...asPrint(face), thumb: face.thumb, photo: state.photoName, date: givenDate(), src: 'you', pic: state.hash, faceId: face.id });
   face.rememberedAs = key;
+  face.printId = added ? print.id : null; // null: it was known already, so Undo leaves it
+  face.unlocked = spread([key]);
   saveMemory();
 }
-function dropFace(key, e) {
-  const entry = state.memory[key];
-  if (!entry) return;
-  entry.faces = entry.faces.filter((x) => !sameFace(x.e, e));
-  if (!entry.faces.length) delete state.memory[key];
-  for (const f of state.faces) if (f.rememberedAs === key && f.embedding && sameFace(f.embedding.map(round3), e)) delete f.rememberedAs;
+// Knowing someone better may settle who is who in pictures already read: those attached to them in
+// the tree, and your own. Whatever is found waits for a yes.
+const spread = (keys) => recheck(keys) + lookBackFor(keys);
+function dropWaiting(test) {
+  for (const [k, v] of Object.entries(state.memory)) for (const p of v.faces.filter((x) => x.wait && test(x, k))) catalog.drop(state.memory, k, p.id);
+}
+function dropFace(key, id) {
+  catalog.drop(state.memory, key, id);
+  forgetPrint(id);
+  for (const f of state.faces) if (f.rememberedAs === key && f.printId === id) { delete f.rememberedAs; delete f.printId; }
   saveMemory();
 }
 function forget(face) {
-  if (face.rememberedAs && face.embedding) dropFace(face.rememberedAs, face.embedding.map(round3));
+  if (face.rememberedAs && face.printId) dropFace(face.rememberedAs, face.printId);
+  delete face.rememberedAs; delete face.printId;
 }
 function likeness(fi, pid) {
   const f = state.faces[fi];
-  const saved = state.memory[personKey(pid)]?.faces;
-  if (!f?.embedding || !saved?.length) return null;
-  let best = 0;
-  for (const x of saved) best = Math.max(best, similarity(f.embedding, x.e));
-  return best;
+  return f?.embedding ? catalog.likeness(asPrint(f), state.memory[personKey(pid)]) : null;
+}
+
+// Fingerprints from an older version can't be compared with new ones: read them again from the
+// saved pictures of the faces. One that can't be read stays in the list but isn't used.
+async function refreshPrints() {
+  const old = Object.values(state.memory).flatMap((v) => v.faces).filter((p) => p.m !== catalog.MODEL && p.thumb && !p.unreadable);
+  if (!old.length) return;
+  await loadModels();
+  if (!canFingerprint()) return;
+  for (const p of old) {
+    try {
+      const img = new Image();
+      img.src = p.thumb;
+      await img.decode();
+      const [f] = (await detectFaces(img)).filter((x) => x.embedding).sort((a, b) => b.box[2] * b.box[3] - a.box[2] * a.box[3]);
+      if (!f) { p.unreadable = true; continue; }
+      Object.assign(p, { e: f.embedding, m: catalog.MODEL, age: f.age, q: Math.min(f.quality, 0.6) });
+    } catch (e) { p.unreadable = true; console.warn('could not re-read a saved face', e); }
+  }
+  saveMemory();
+  if (state.faces.length) update();
 }
 
 function renderKnown() {
   const q = $('knownFilter').value.trim().toLowerCase();
-  const entries = Object.entries(state.memory)
-    .filter(([, v]) => !q || (v.name || '').toLowerCase().includes(q))
+  renderLearning();
+  const all = Object.entries(state.memory)
+    .map(([k, v]) => [k, { ...v, faces: v.faces.filter((p) => !p.wait) }])
+    .filter(([, v]) => v.faces.length)
+    .filter(([k, v]) => !q || `${v.name || ''} ${idOfKey(k)}`.toLowerCase().includes(q))
     .sort((a, b) => (a[1].name || '~').localeCompare(b[1].name || '~'));
+  const entries = all.slice(0, 100);
   $('knownList').innerHTML = entries.length ? entries.map(([key, v]) => {
     const inTree = keyToId(key);
     const faces = v.faces.map((x) => {
-      const tip = [x.photo, x.date, x.at ? `saved ${new Date(x.at).toLocaleDateString()}` : ''].filter(Boolean).join(' · ');
+      const tip = [x.photo, x.date, x.src === 'tree' ? 'from your tree' : '', catalog.usable(x) ? '' : 'can\'t be compared: confirm them again in a photo', x.at ? `saved ${new Date(x.at).toLocaleDateString()}` : ''].filter(Boolean).join(' · ');
       return `<span class="kface" title="${esc(tip)}">${x.thumb ? `<img src="${esc(x.thumb)}" alt="">` : '<span class="nothumb">no picture</span>'}
-        <button data-kact="face" data-k="${esc(key)}" data-e="${esc(JSON.stringify(x.e))}" title="Forget this face">✕</button></span>`;
+        <button data-kact="face" data-k="${esc(key)}" data-id="${esc(x.id)}" title="Forget this face">✕</button></span>`;
     }).join('');
-    return `<li><div class="khead"><strong>${esc(v.name || 'Unknown name')}</strong> <span class="note">${esc(v.life || '')}</span>
+    return `<li><div class="khead"><strong>${esc(v.name || 'Unknown name')}</strong> <span class="note">${esc([v.life, idOfKey(key)].filter(Boolean).join(' · '))}</span>
         ${inTree ? '' : '<span class="note">· not in the loaded tree</span>'}
         <span style="flex:1"></span><button class="link" data-kact="person" data-k="${esc(key)}">Forget this person</button></div>
       <div class="kfaces">${faces}</div></li>`;
-  }).join('') : `<li class="note">${q ? 'Nobody by that name.' : 'No faces yet. Confirm someone in a photo (✓) and their face is kept here, so they can be recognised in other photos.'}</li>`;
+  }).join('') + (all.length > entries.length ? `<li class="note">…and ${all.length - entries.length} more people. Type a name to find them.</li>` : '')
+    : `<li class="note">${q ? 'Nobody by that name.' : 'No faces yet. Confirm someone in a photo (✓) and their face is kept here, so they can be recognised in other photos.'}</li>`;
 }
 
 // ---------- photo ----------
 
+let opening = 0;
 async function loadPhoto(file) {
+  const turn = ++opening; // if another picture is chosen meanwhile, this one gives way
+  // What was typed for the last picture isn't about this one.
+  if (state.hash) for (const id of ['dateText', 'placeText', 'occasion']) { $(id).value = ''; delete $(id).dataset.auto; }
+  state.hash = ''; state.ready = false;
   state.file = file;
   state.photoName = file.name;
   $('harderBtn').hidden = true; $('harderBtn').disabled = false; $('harderBtn').textContent = 'Look harder for small faces';
-  state.faces = []; state.anchors.clear(); state.excluded.clear(); state.strangers.clear(); state.selected = null;
+  state.faces = []; state.anchors.clear(); state.excluded.clear(); state.strangers.clear(); state.selected = null; state.result = null;
   $('photoLabel').textContent = file.name;
   $('photoDrop').classList.add('done');
   $('work').hidden = false;
   const url = URL.createObjectURL(file);
-  await new Promise((res, rej) => { state.img.onload = res; state.img.onerror = rej; state.img.src = url; });
+  try {
+    await new Promise((res, rej) => { state.img.onload = res; state.img.onerror = rej; state.img.src = url; });
+  } catch { if (turn === opening) alert(`${file.name} couldn't be opened as a picture.`); return; }
+  const hash = await hashOf(file);
+  if (turn !== opening) return;
+  state.hash = hash; state.size = file.size; state.path = opened(file, hash);
+  const saved = photos.get(hash);
+  if (saved) for (const [id, v] of [['dateText', saved.date], ['placeText', saved.place], ['occasion', saved.occasion]]) if (v) { $(id).value = v; delete $(id).dataset.auto; }
 
   state.exif = await readExif(file).catch(() => ({}));
+  if (turn !== opening) return;
   const notes = [];
   if (state.exif.date) {
     if (!$('dateText').value || $('dateText').dataset.auto) { $('dateText').value = state.exif.date; $('dateText').dataset.auto = '1'; }
@@ -201,10 +247,17 @@ async function loadPhoto(file) {
   setBusy('Loading face models…');
   render();
   try {
-    state.faces = await detectFaces(state.img, setBusy);
-    for (const f of state.faces) f.thumb = faceThumb(state.img, f.box);
+    if (saved) { state.faces = saved.faces.map(fromRecord); resolveSaved(); loadModels().catch(() => {}); } else {
+      const faces = await detectFaces(state.img, setBusy);
+      if (turn !== opening) return;
+      for (const f of faces) Object.assign(f, { id: newId(), thumb: faceThumb(state.img, f.box), weak: !readable(f) });
+      state.faces = faces;
+    }
+    savePreview(hash, state.img);
+    state.ready = true;
     $('harderBtn').hidden = false;
   } catch (e) {
+    if (turn !== opening) return;
     console.error(e);
     alert('Face detection failed: ' + e.message);
   }
@@ -212,13 +265,77 @@ async function loadPhoto(file) {
   update();
 }
 
+// ---------- remembering pictures (records are described in album.js) ----------
+
+// A date from the file itself may be the scan date, so only what the user typed is kept.
+const givenDate = () => ($('dateText').dataset.auto ? '' : $('dateText').value.trim());
+const mayBeLiving = (p) => !p.deceased && !(p.birth && p.birth.mid < new Date().getFullYear() - 110);
+const whoIs = (key) => { const p = peopleByKey().get(key); return p ? { key, ...describe(p), living: mayBeLiving(p) } : null; };
+
+function faceRecord(f) {
+  return { id: f.id, box: f.box, m: f.embedding ? MODEL : undefined, e: f.embedding || null, thumb: f.thumb, q: f.quality, age: f.age,
+    gender: f.manualGender ? f.detGender : f.gender, genderScore: f.manualGender ? f.detGenderScore : f.genderScore, sex: f.manualGender ? f.gender : '',
+    ageText: f.ageText || '', who: f.who || null, stranger: false, no: f.no || [], ...(f.weak ? { weak: true } : {}) };
+}
+function fromRecord(r) {
+  const f = { ...r, embedding: r.m === MODEL ? r.e : null, quality: r.q, no: [...(r.no || [])], source: 'saved' };
+  delete f.e; delete f.m; delete f.q;
+  if (r.sex) Object.assign(f, { detGender: r.gender, detGenderScore: r.genderScore, gender: r.sex, genderScore: 0.97, manualGender: true });
+  const range = r.ageText && parseAgeRange(r.ageText);
+  if (range) f.ageRange = range; else delete f.ageText;
+  return f;
+}
+// Connect saved names to the loaded tree. A name that isn't in it is kept as it is.
+function resolveSaved() {
+  state.faces.forEach((f, i) => {
+    if (f.stranger) state.strangers.add(i);
+    delete f.stranger;
+    const id = f.who && !state.anchors.has(i) && keyToId(f.who.key);
+    if (id) {
+      state.anchors.set(i, id);
+      const print = state.memory[f.who.key]?.faces.find((p) => p.pic === state.hash && p.faceId === f.id && !p.wait);
+      if (print) { f.rememberedAs = f.who.key; f.printId = print.id; }
+    }
+    const no = (f.no || []).map(keyToId).filter(Boolean);
+    if (no.length) state.excluded.set(i, new Set([...(state.excluded.get(i) || []), ...no]));
+  });
+}
+function keepPhoto() {
+  if (!state.hash || !state.ready || !$('rememberFaces').checked) return;
+  savePhoto({ hash: state.hash, name: state.photoName, path: state.path, size: state.size, w: state.img.naturalWidth, h: state.img.naturalHeight,
+    orient: state.exif.orient || 1, date: givenDate(), place: $('placeText').value.trim(), occasion: $('occasion').value, caption: $('caption').textContent || photos.get(state.hash)?.caption || '',
+    faces: state.faces.map((f, i) => ({ ...faceRecord(f), stranger: state.strangers.has(i) })) });
+  renderFolder();
+}
+// Tags of some pictures changed elsewhere (the folder's catalog, or a yes in Known faces).
+function reopened(hashes) {
+  if (!state.ready || !hashes.includes(state.hash)) return;
+  const p = photos.get(state.hash);
+  state.faces = p.faces.map(fromRecord);
+  state.anchors.clear(); state.strangers.clear(); state.excluded.clear(); state.selected = null;
+  $('dateText').value = p.date || ($('dateText').dataset.auto ? $('dateText').value : '');
+  $('placeText').value = p.place; $('occasion').value = p.occasion;
+  resolveSaved();
+}
+
 function setBusy(text) { $('busy').textContent = text || ''; }
 
 // ---------- matching ----------
 
+// Where the user put this face among the person's other pictures says more than the reading alone.
+function placedAge(f, i) {
+  const pid = state.anchors.get(i), entry = pid && state.memory[personKey(pid)];
+  if (!entry?.order?.ids.length || f.ageRange) return f;
+  const at = lineOf(entry, state.tree.people.get(pid)).find((l) => l.x.pic === state.hash && l.x.faceId === f.id);
+  return at?.age != null ? { ...f, age: at.age } : f;
+}
+// The open photo's own date is left out: this is what the date is worked out from.
+const lineOf = (entry, person) => ageLine(entry.faces.filter((x) => !x.wait), entry.order, person,
+  (x) => (x.pic === state.hash ? '' : (photos.get(x.pic) || x).date));
+
 function update() {
   if (state.tree && state.faces.length) {
-    const faces = state.faces.map((f, i) => (state.strangers.has(i) ? { ...f, age: null, ageRange: null } : f));
+    const faces = state.faces.map((f, i) => (state.strangers.has(i) ? { ...f, age: null, ageRange: null } : placedAge(f, i)));
     state.result = matchFaces(faces, state.tree, {
       dateText: $('dateText').value,
       placeText: $('placeText').value,
@@ -231,6 +348,7 @@ function update() {
     });
   } else state.result = null;
   render();
+  keepPhoto();
 }
 
 // ---------- rendering ----------
@@ -247,6 +365,7 @@ function faceName(i) {
   const pid = state.anchors.get(i);
   if (pid) return { text: state.tree.people.get(pid).name, sure: true };
   if (state.strangers.has(i)) return { text: 'not in tree', sure: true };
+  if (state.faces[i].who) return { text: state.faces[i].who.name, sure: true };
   const g = state.result?.results[i]?.bestGuess;
   return g ? { text: g.person.name + '?', sure: false } : null;
 }
@@ -309,10 +428,11 @@ function renderCards() {
     if (state.anchors.has(i)) {
       const p = state.tree.people.get(state.anchors.get(i));
       return `<div class="card${sel}" id="card-${i}" data-i="${i}">${head}
-        <div class="title">${i + 1}. ${esc(p.name)} <span class="est">${esc(lifespanText(p))}</span></div>
+        <div class="title">${i + 1}. ${esc(p.name)} <span class="est">${esc(bornText(p))} · ${esc(idText(p))}</span></div>
         <div class="est">${estimateText(f)}${p.birth ? ` · actual age then ≈ ${Math.max(0, Math.round(yr.mean - p.birth.mid))}${yr.sd >= 3 ? ` (±${Math.round(yr.sd)})` : ''}` : ''}</div>
-        ${f.rememberedAs ? '<div class="est">Face saved for future photos.</div>' : ''}
+        ${f.rememberedAs ? `<div class="est">Face saved for future photos.${f.unlocked ? ` They may be in ${f.unlocked} more ${f.unlocked === 1 ? 'picture' : 'pictures'}: see <em>Known faces</em>.` : ''}</div>` : ''}
         <div class="foot"><button data-act="undo" data-i="${i}">Undo</button>
+          ${pictureCount(p) ? `<button data-act="compare" data-i="${i}" data-p="${esc(p.id)}">Their other pictures</button>` : ''}
           ${fsAvailable() && p.fsid ? `<button data-act="fscircle" data-i="${i}" data-p="${esc(p.id)}" title="Fetch this person's relatives (out to first cousins) from FamilySearch and re-match the other faces">Search FamilySearch for ${esc(p.name.split(' ')[0])}'s relatives</button>` : ''}</div></div></div></div>`;
     }
     if (state.strangers.has(i)) {
@@ -325,13 +445,16 @@ function renderCards() {
     const cands = top.map((c) => {
       const why = explain(c, f, yr).map((w) => `<span class="chip ${w.tone}">${esc(w.text)}</span>`).join('');
       // The tree can link to any website: contact it only if the user turned portraits on.
-      const ref = $('showPortraits').checked ? c.person.photos?.[0]?.url : null;
-      return `<li class="cand${res.bestGuess === c ? ' best' : ''}">
+      const ref = $('showPortraits').checked ? c.person.photos?.find((x) => x.url)?.url : null;
+      const seen = namedIn(c.person.key, f), more = seen.length ? 0 : pictureCount(c.person);
+      return `<li class="cand pickable${res.bestGuess === c ? ' best' : ''}" title="Click to see the pictures they were named in">
         <div class="bar" style="width:${(c.prob / maxP) * 100}%"></div>
         <div class="row">
           ${ref ? `<img class="ref" src="${esc(ref)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
-          <div><span class="nm">${esc(c.person.name)}</span> <span class="ls">${esc(lifespanText(c.person))}</span>
-          <div class="why">${why}</div></div>
+          <div><button type="button" class="nm" data-act="compare" data-i="${i}" data-p="${esc(c.person.id)}">${esc(c.person.name)}</button> <span class="ls">${esc(bornText(c.person))} · ${esc(idText(c.person))}</span>
+          <div class="why">${why}</div>
+          ${seen.length ? `<div class="seen">${seen.filter((x) => x.thumb).slice(0, 4).map((x) => `<img src="${esc(x.thumb)}" alt="">`).join('')}<span class="ls">named in ${seen.length} other ${seen.length === 1 ? 'picture' : 'pictures'}</span></div>`
+            : more ? `<div class="seen"><span class="ls">${more} ${more === 1 ? 'picture' : 'pictures'} to look at</span></div>` : ''}</div>
           <span class="pct">${pct(c.prob)}</span>
           <span class="acts">
             <button data-act="yes" data-i="${i}" data-p="${esc(c.person.id)}" title="Yes, this is them">✓</button>
@@ -343,6 +466,7 @@ function renderCards() {
     return `<div class="card${sel}" id="card-${i}" data-i="${i}">${head}
       <div class="title">Face ${i + 1}${qualityTag(f)}</div>
       <div class="est">${estimateText(f)}</div>
+      ${f.who ? `<div class="est">Saved as ${esc(f.who.name)}, who isn't in the loaded tree. <button class="link" data-act="unname" data-i="${i}">Remove the name</button></div>` : ''}
       ${f.note ? `<div class="est">${esc(f.note)}</div>` : ''}
       <div class="edit">
         Age <input type="text" data-act="age" data-i="${i}" value="${f.ageRange ? esc(f.ageText || fmtRange(f.ageRange)) : ''}" placeholder="${(() => { const r = ageRange(f); return r ? fmtRange(r) : 'e.g. 30–45'; })()}" title="Type what you know: 35, 30–45, 40s, late 30s, child, teen, elderly, 60+, under 10">
@@ -356,7 +480,7 @@ function renderCards() {
         <li class="cand unk"><span>Someone not in this tree</span><span class="pct">${pct(res.unknownProb)}</span>
           <button data-act="stranger" data-i="${i}">That's it</button></li>
       </ol>
-      <div class="pick">Or <input list="peopleList" data-act="pick" data-i="${i}" placeholder="search the tree by name…"></div>
+      <div class="pick">Or <input list="peopleList" data-act="pick" data-i="${i}" placeholder="name or ID number…" title="Type a name, or an ID such as ABCD-123"></div>
       <div class="foot"><button data-act="remove" data-i="${i}">Not a face — remove box</button></div>
     </div>`;
   }).join('');
@@ -450,7 +574,8 @@ function select(i, scroll) {
 }
 
 $('cards').addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-act]');
+  // Anywhere on a suggestion but its other buttons opens that person's pictures.
+  const btn = e.target.closest('button[data-act]') || e.target.closest('.cand.pickable')?.querySelector('[data-act=compare]');
   const card = e.target.closest('.card[data-i]');
   if (card && !btn && !e.target.closest('input,select')) select(+card.dataset.i, false);
   if (!btn) return;
@@ -458,24 +583,38 @@ $('cards').addEventListener('click', (e) => {
   const f = state.faces[i];
   switch (btn.dataset.act) {
     case 'yes': confirm(i, pid); return;
+    case 'compare': openCompare(pid, i); return;
+    case 'unname': f.who = null; break;
     case 'fscircle': { const p = state.tree.people.get(pid); circleOut(p, 2, true, true); return; }
     case 'fsfamily': { const p = state.tree.people.get(pid); fetchFamily(p.fsid, p.name); return; }
-    case 'no': {
-      const s = state.excluded.get(i) || new Set(); s.add(pid); state.excluded.set(i, s); break;
-    }
-    case 'undo': forget(f); state.anchors.delete(i); break;
-    case 'stranger': state.strangers.add(i); break;
+    case 'no': reject(i, pid); return;
+    case 'undo': forget(f); f.who = null; state.anchors.delete(i); break;
+    case 'stranger': f.who = null; state.strangers.add(i); dropWaiting((p) => p.pic === state.hash && p.faceId === f.id); saveMemory(); break;
     case 'unstranger': state.strangers.delete(i); break;
     case 'remove': removeFace(i); return;
   }
   update();
 });
 
+function reject(i, pid) {
+  const f = state.faces[i], key = personKey(pid);
+  state.excluded.set(i, (state.excluded.get(i) || new Set()).add(pid));
+  f.no = [...new Set([...(f.no || []), key])];
+  dropWaiting((p, k) => k === key && p.pic === state.hash && p.faceId === f.id);
+  saveMemory();
+  update();
+}
+
 function confirm(i, pid) {
+  if (state.anchors.get(i) === pid) return; // the name box can report the same choice twice
+  forget(state.faces[i]);
   // A person can only be one face in a photo.
-  for (const [fi, p] of state.anchors) if (p === pid && fi !== i) { forget(state.faces[fi]); state.anchors.delete(fi); }
+  for (const [fi, p] of state.anchors) if (p === pid && fi !== i) { forget(state.faces[fi]); state.faces[fi].who = null; state.anchors.delete(fi); }
   state.anchors.set(i, pid);
   state.strangers.delete(i);
+  state.faces[i].who = whoIs(personKey(pid));
+  state.faces[i].no = (state.faces[i].no || []).filter((k) => k !== personKey(pid));
+  state.excluded.get(i)?.delete(pid);
   remember(state.faces[i], pid);
   update();
   // Circle out from them on FamilySearch: their relatives are the likeliest other faces.
@@ -484,6 +623,8 @@ function confirm(i, pid) {
 }
 
 function removeFace(i) {
+  forget(state.faces[i]);
+  dropWaiting((p) => p.pic === state.hash && p.faceId === state.faces[i].id);
   const remap = (m) => new Map([...m].filter(([k]) => k !== i).map(([k, v]) => [k > i ? k - 1 : k, v]));
   state.faces.splice(i, 1);
   state.anchors = remap(state.anchors);
@@ -513,7 +654,7 @@ $('cards').addEventListener('change', (e) => {
   } else if (el.dataset.act === 'pick') {
     const p = pickedPerson(el.value);
     if (p) { confirm(i, p.id); return; }
-    el.setCustomValidity('Pick a name from the list'); el.reportValidity(); return;
+    el.setCustomValidity('Pick someone from the list, or type their full ID number'); el.reportValidity(); return;
   }
   update();
 });
@@ -542,7 +683,7 @@ $('harderBtn').addEventListener('click', async () => {
     let added = 0;
     for (const f of more) {
       if (state.faces.some((g) => overlaps(g.box, f.box))) continue;
-      f.thumb = faceThumb(state.img, f.box);
+      Object.assign(f, { id: newId(), thumb: faceThumb(state.img, f.box), weak: !readable(f) });
       state.faces.push(f); added++;
     }
     setBusy('');
@@ -587,7 +728,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.dr
     setBusy('Reading that face…');
     try {
       const f = await analyzeBox(state.img, box);
-      f.thumb = faceThumb(state.img, f.box);
+      Object.assign(f, { id: newId(), thumb: faceThumb(state.img, f.box), weak: !readable(f) });
       state.faces.push(f);
       update();
       select(state.faces.length - 1, true);
@@ -650,10 +791,11 @@ $('knownList').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-kact]');
   if (!b) return;
   const key = b.dataset.k;
-  if (b.dataset.kact === 'face') dropFace(key, JSON.parse(b.dataset.e));
+  if (b.dataset.kact === 'face') dropFace(key, b.dataset.id);
   else if (window.confirm(`Forget every saved face of ${state.memory[key]?.name || 'this person'}?`)) {
     delete state.memory[key];
-    for (const f of state.faces) if (f.rememberedAs === key) delete f.rememberedAs;
+    refsForgotten(key);
+    for (const f of state.faces) if (f.rememberedAs === key) { delete f.rememberedAs; delete f.printId; }
     saveMemory();
   }
   renderKnown();
@@ -668,12 +810,17 @@ $('showPortraits').addEventListener('change', (e) => {
   render();
 });
 $('forgetBtn').addEventListener('click', () => {
-  if (!window.confirm('Forget the saved tree, every saved face and your FamilySearch login and searches in this browser?')) return;
+  if (!window.confirm('Forget the saved tree, every saved face and picture tag, and your FamilySearch login and searches in this browser? Tag files saved in your pictures folder are not deleted.')) return;
   forgetFamilySearch();
   for (const k of Object.values(KEY)) localStorage.removeItem(k);
   idb('delete');
-  idb('delete', undefined, 'faces');
+  idb('clear', undefined, 'faces');
   state.memory = {};
+  forgetLearning();
+  forgetAlbum();
+  for (const f of state.faces) { f.who = null; f.no = []; }
+  state.anchors.clear(); state.excluded.clear(); state.strangers.clear();
+  state.hash = ''; // the open picture isn't saved again unless it's opened again
   for (const f of state.faces) delete f.rememberedAs;
   saveMemory();
   update();
@@ -681,7 +828,7 @@ $('forgetBtn').addEventListener('click', () => {
 
 // ---------- saved tree and known faces (IndexedDB, one record each) ----------
 
-function idb(op, value, store = 'tree') {
+function idb(op, value, store = 'tree', key = 'current') {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('kinlens', 2);
     open.onupgradeneeded = () => {
@@ -690,9 +837,9 @@ function idb(op, value, store = 'tree') {
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
-      const tx = db.transaction(store, op === 'get' ? 'readonly' : 'readwrite');
+      const tx = db.transaction(store, op === 'get' || op === 'all' ? 'readonly' : 'readwrite');
       const st = tx.objectStore(store);
-      const req = op === 'get' ? st.get('current') : op === 'put' ? st.put(value, 'current') : st.delete('current');
+      const req = op === 'all' ? st.getAll(IDBKeyRange.bound(key, `${key}\uffff`)) : op === 'clear' ? st.clear() : op === 'get' ? st.get(key) : op === 'put' ? st.put(value, key) : st.delete(key);
       tx.oncomplete = () => { db.close(); resolve(req.result); };
       tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
     };
@@ -704,6 +851,14 @@ function idb(op, value, store = 'tree') {
 // Saved tree: IndexedDB; older versions kept it in localStorage, so move it over once.
 async function restoreTree() {
   await loadMemory();
+  const hooks = {
+    state, idb, saveMemory, describe, asPrint, pickedPerson, peopleByKey, whoIs, faceRecord, loadPhoto, reopened, spread, confirm, reject,
+    compare: openCompare,
+    changed: () => { saveMemory(); if ($('knownDialog').open) renderKnown(); if (state.faces.length) update(); renderFolder(); renderCompare(); },
+  };
+  initCompare(hooks);
+  await initLearning(hooks);
+  await initAlbum(hooks);
   let saved = await idb('get').catch(() => null);
   const old = localStorage.getItem(KEY.ged);
   if (!saved && old) {
@@ -716,6 +871,7 @@ async function restoreTree() {
   }
   $('howto').open = !state.tree; // first visit: show how it works
   saveMemory();
+  refreshPrints().catch((e) => console.warn(e));
 }
 restoreTree();
 initFamilySearch({

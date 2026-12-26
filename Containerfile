@@ -8,6 +8,8 @@ FROM docker.io/library/node:22-slim AS models
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY tools/get-models.mjs tools/
+RUN node tools/get-models.mjs
 
 # Stage 2: a small Python server.
 FROM docker.io/library/python:3.13-slim
@@ -23,7 +25,12 @@ COPY --from=models /src/node_modules/@vladmandic/face-api/dist/face-api.esm.js n
 COPY --from=models /src/node_modules/@vladmandic/face-api/model/age_gender_model.bin \
      /src/node_modules/@vladmandic/face-api/model/age_gender_model-weights_manifest.json \
      node_modules/@vladmandic/face-api/model/
-COPY index.html serve.py fsjobs.py ./
+COPY --from=models /src/node_modules/onnxruntime-web/dist/ort.wasm.min.mjs \
+     /src/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs \
+     /src/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm \
+     node_modules/onnxruntime-web/dist/
+COPY --from=models /src/models/ models/
+COPY index.html serve.py fsjobs.py portraits.py ./
 COPY css/ css/
 COPY js/ js/
 COPY img/ img/

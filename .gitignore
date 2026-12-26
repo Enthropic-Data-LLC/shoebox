@@ -1,5 +1,6 @@
 # packages (npm ci fetches them; the container build does it for you)
 node_modules/
+models/
 
 # your own trees and photos never belong in the repo
 *.ged

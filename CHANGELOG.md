@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- **Your tags are kept with your pictures.** Open a folder of pictures and Shoebox saves who is where in
+  small files beside them. The pictures themselves are never changed. `shoebox-catalog.json` brings
+  everything back in another browser or on another computer; `NAME.jpg.xmp` holds names and face
+  positions in the standard form other photo programs read. People who may be living are left out of the
+  `.xmp` files unless you turn that on. In browsers that can't save into a folder, download the catalog.
+- **Looks back.** When you confirm someone, every picture already read is checked again for them, and
+  whatever is found waits for your yes. Saying ✕ is remembered too.
+- **Compare.** Click a suggestion to see the pictures that person was already named in, beside the face
+  you're deciding on. You can also fetch more of them from your tree, or point out which face is theirs in
+  a group picture they're attached to.
+- **Age order.** Those pictures run from youngest to oldest. Drag any that are out of place: the order is
+  saved, corrects the ages read from the faces, and helps date the pictures around them.
+- **ID numbers and birth dates.** People are shown with both, and can be picked by typing or pasting an
+  ID. The `.xmp` files carry FamilySearch IDs as well as names.
+- **Fairer percentages.** People already named in your pictures get a fair share of the chance, so a good
+  face match no longer shows as "<1%" in a big tree when the photo has no date.
+- Reopening a picture brings back its names, date, place and occasion.
+- **Learns faces from your tree's pictures.** *Known faces* can read the pictures your tree links to
+  (websites) or names (files in a folder you choose), and suggests whose face is whose. It works outward
+  from the person you pick, and nothing is used until you say yes. Works with trees from any program,
+  including pictures kept as separate records and faces marked in the tree (MyHeritage, GEDCOM 7).
+- **Recognises people across the years.** Faces are compared with a better model (SFace), and each person
+  keeps up to 24 different faces instead of the 12 most recent. A new face only has to match one of them,
+  so every one you confirm helps with the ages around it. Confirming someone also looks for them in group
+  pictures already read.
+- Saved faces from older versions are read again from their little pictures. Any that can't be are marked
+  in *Known faces*; confirm those people again in a photo.
+- Reloading the page while the face models were still loading could stop faces from ever being found.
+- Confirming the same choice twice no longer leaves the face saved after *Undo*.
+- `npm ci` and the container build now also fetch the SFace model (38 MB, checked against a fixed
+  fingerprint).
 - Combining trees no longer gives people each other's sources. Each file numbers its sources from 1,
   and those numbers clashed. Every merge is now checked, and stops if any source would move. Trees
   combined by 0.1.0 can't be fully repaired: citations that can't be told apart are left out, so

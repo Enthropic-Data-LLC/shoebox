@@ -15,7 +15,10 @@ Things we especially want to hear about:
 - another website reaching the local API (bypassing the Host, Origin or JSON checks in `serve.py`);
 - a FamilySearch password or session token being written to disk, logged, or sent anywhere but
   FamilySearch;
-- a crafted GEDCOM file or photo running script in the page;
+- a tree file making the local server reach this computer, the home network or anything but a public
+  website's pictures (`portraits.py`);
+- a crafted GEDCOM file, photo or `shoebox-catalog.json` running script in the page;
+- Shoebox changing a picture, or a file in a pictures folder that it didn't make;
 - the page sending photos, trees or face data anywhere.
 
 ## Supported versions

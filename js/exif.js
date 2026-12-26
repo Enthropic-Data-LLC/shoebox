@@ -52,6 +52,7 @@ function parseTiff(v, start) {
     const dt = exif[0x9003] || exif[0x9004] || ifd0[0x0132];
     const m = dt && dt.match(/^(\d{4}):(\d{2}):(\d{2})/);
     if (m && m[1] !== '0000' && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) out.date = `${+m[3]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2] - 1]} ${m[1]}`;
+    if (ifd0[0x0112] >= 1 && ifd0[0x0112] <= 8) out.orient = ifd0[0x0112];
     if (ifd0[0x0110]) out.camera = [ifd0[0x010f], ifd0[0x0110]].filter(Boolean).join(' ').replace(/^(\w+) \1/i, '$1');
     if (gps[2] && gps[4]) {
       const deg = (a) => a[0] + a[1] / 60 + a[2] / 3600;

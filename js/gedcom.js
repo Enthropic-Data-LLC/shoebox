@@ -161,10 +161,33 @@ function cleanName(raw) {
   return { full, given, surname };
 }
 
+// The pictures behind one OBJE line: [{url, file, title, crop}]. `url` is set only for web links;
+// `file` is what the tree says, often a path on the computer the tree was made on. `crop` is where
+// this person is in the picture, [x, y, w, h] in pixels, if the program recorded it.
+function parsePictures(o, media) {
+  const rec = media.get(o.value?.trim()) || o;
+  let crop = null;
+  const c7 = child(o, 'CROP'); // GEDCOM 7
+  if (c7) crop = ['LEFT', 'TOP', 'WIDTH', 'HEIGHT'].map((t) => parseFloat(val(c7, t)));
+  // MyHeritage: corners in the whole picture. On a cut-out they describe the picture it came from.
+  else if (val(o, '_POSITION') && val(o, '_CUTOUT').toUpperCase() !== 'Y') {
+    const [x1, y1, x2, y2] = val(o, '_POSITION').split(/\s+/).map(Number);
+    crop = [x1, y1, x2 - x1, y2 - y1];
+  }
+  if (crop && !(crop.every(Number.isFinite) && crop[2] > 0 && crop[3] > 0)) crop = null;
+  return childrenOf(rec, 'FILE').map((f) => {
+    const file = f.value.trim();
+    return { url: /^https?:\/\//i.test(file) ? file : null, file, crop,
+      title: val(o, 'TITL') || val(f, 'TITL') || val(rec, 'TITL') };
+  }).filter((p) => p.file);
+}
+
 export function parseGedcom(text) {
   const records = parseLines(text);
   const people = new Map();
   const families = new Map();
+  // Many programs keep each picture in a record of its own (0 @M1@ OBJE) and only point to it.
+  const media = new Map(records.filter((r) => r.tag === 'OBJE' && r.xref).map((r) => [r.xref, r]));
 
   for (const r of records) {
     if (r.tag === 'INDI' && r.xref) {
@@ -178,12 +201,7 @@ export function parseGedcom(text) {
           events.push(parseEvent(c));
         }
       }
-      const photos = [];
-      for (const o of childrenOf(r, 'OBJE')) {
-        const file = child(o, 'FILE');
-        const f = file?.value?.trim();
-        if (f && /^https?:\/\//i.test(f)) photos.push({ url: f, title: val(o, 'TITL') || val(file, 'TITL') });
-      }
+      const photos = childrenOf(r, 'OBJE').flatMap((o) => parsePictures(o, media));
       const fsid = val(r, '_FSFTID');
       people.set(r.xref, {
         id: r.xref,
@@ -402,6 +420,30 @@ export function relationLabel(path, sexB) {
   if (k === 'PS') return g('stepfather', 'stepmother', 'step-parent');
   if (k === 'SC') return g('stepson', 'stepdaughter', 'stepchild');
   return `relative (${path.length} steps)`;
+}
+
+// The number people know someone by: their FamilySearch ID, or else the one in the tree file.
+export const idOfKey = (key) => (key.startsWith('fs:') ? key.slice(3) : ''); // from a person's key
+export const idText = (p) => p.fsid || p.id.replace(/@/g, '');
+
+// Birth date as recorded ("4 Mar 1906"), with the year of death: tells apart people of one name.
+export function bornText(p) {
+  const e = p.events.find((x) => x.tag === 'BIRT' && x.date?.text);
+  const nice = (s) => s.replace(/^(abt|about|um|ca?)\.?\s+/i, 'about ').replace(/[A-Za-z]+/g, (w) => ({ ABT: 'about', EST: 'about', CAL: 'about', BEF: 'before', AFT: 'after', BET: 'between', AND: 'and' }[w.toUpperCase()] || (w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w)));
+  const b = e ? `born ${nice(e.date.text)}` : p.birth ? `born about ${Math.round(p.birth.mid)}` : 'birth date unknown';
+  return p.death ? `${b}, died ${Math.floor(p.death.mid)}` : p.deceased ? `${b}, deceased` : b;
+}
+
+// Find someone by what was typed: an ID on its own, a web address ending in one, or text ending in one.
+export function findById(people, text) {
+  const t = text.trim();
+  const own = t.match(/@[^@]+@$/)?.[0] || `@${t.toUpperCase()}@`;
+  if (people.has(own)) return people.get(own);
+  const last = t.match(/([A-Za-z0-9]{4}-?[A-Za-z0-9]{3,4}|[A-Za-z]+\d+)\/?$/)?.[1].toUpperCase();
+  if (!last) return null;
+  const plain = last.replace('-', '');
+  for (const p of people.values()) if (p.fsid?.toUpperCase().replace('-', '') === plain) return p;
+  return /\s/.test(t) && people.get(`@${last}@`) || null;
 }
 
 export function lifespanText(p) {

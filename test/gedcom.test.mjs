@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseGedcom, parseDate, relationPathsFrom, relationLabel } from '../js/gedcom.js';
+import { parseGedcom, parseDate, relationPathsFrom, relationLabel, bornText, findById, idText } from '../js/gedcom.js';
 
 const tree = parseGedcom(readFileSync(new URL('./fixtures/sample.ged', import.meta.url), 'utf8'));
 const byName = (n) => [...tree.people.values()].find((p) => p.name === n);
@@ -51,4 +51,13 @@ test('relationships are named', () => {
 
 test('every person gets a key that survives re-exports', () => {
   for (const p of tree.people.values()) assert.match(p.key, /^nm:/);
+});
+
+test('people can be found by ID number, and show when they were born', () => {
+  const { people } = parseGedcom('0 HEAD\n0 @I1@ INDI\n1 NAME Al /Test/\n1 _FSFTID ABCD-123\n1 BIRT\n2 DATE 4 MAR 1906\n1 DEAT\n2 DATE 1981\n0 @I2@ INDI\n1 NAME Bo /Test/\n1 BIRT\n2 DATE ABT 1850\n0 TRLR\n');
+  for (const q of ['ABCD-123', ' abcd123 ', 'https://www.familysearch.org/tree/person/details/ABCD-123', 'Al Test (born 4 Mar 1906) ABCD-123', 'I1', '@I1@']) assert.equal(findById(people, q)?.name, 'Al Test', q);
+  for (const q of ['', 'Test', 'ABCD-124', 'I9']) assert.ok(!findById(people, q), q);
+  assert.equal(bornText(people.get('@I1@')), 'born 4 Mar 1906, died 1981');
+  assert.match(bornText(people.get('@I2@')), /^born about 1850/);
+  assert.deepEqual([idText(people.get('@I1@')), idText(people.get('@I2@'))], ['ABCD-123', 'I2']);
 });

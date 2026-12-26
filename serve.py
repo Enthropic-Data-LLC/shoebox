@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Enthropic Data LLC
-"""Serve Shoebox (http://localhost:8642 by default), plus its FamilySearch download API.
+"""Serve Shoebox (http://localhost:8642 by default), plus its small API: FamilySearch
+downloads, and pictures a tree links to.
 
   python3 serve.py [port] [--host 0.0.0.0]     (in the container the host is 0.0.0.0)
 
@@ -16,6 +17,7 @@ import sys
 from urllib.parse import urlsplit
 
 import fsjobs
+import portraits
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 MAX_BODY = 300 * 1024 * 1024  # a merged tree can be tens of MB
@@ -50,6 +52,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _send_picture(self, data, ctype):
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
 
@@ -88,6 +98,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         try:
             if method == "GET" and parts == ["health"]:
                 return self._send(200, {"familysearch": fsjobs.AVAILABLE})
+            if method == "POST" and parts == ["portrait"]:
+                url = self._body().get("url")
+                if not isinstance(url, str) or len(url) > 4000:
+                    raise ValueError("A web address is expected")
+                try:
+                    data, ctype = portraits.fetch(url)
+                except portraits.NotFetched as e:
+                    return self._send(503 if e.busy else 422, {"error": str(e)})
+                return self._send_picture(data, ctype)
             if method == "POST" and parts == ["fs", "login"]:
                 b = self._body()
                 return self._send(200, fsjobs.login(b.get("username", ""), b.get("password", "")))
