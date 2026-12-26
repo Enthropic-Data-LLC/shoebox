@@ -34,6 +34,7 @@ main one.
 
 ## Guidelines
 
+- **`main` takes only changes whose tests passed.** Push a branch and open a pull request; a direct push is refused.
 - **Small, focused pull requests**, each with a clear description of what changes for the user.
 - **Tests for behaviour changes**: parser and matcher tests go in `test/*.test.mjs` (Node's built-in
   test runner), server tests in `test/test_serve.py` and FamilySearch tests in `test/test_fsjobs.py`
