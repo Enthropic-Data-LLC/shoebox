@@ -211,11 +211,16 @@ function renderKnown() {
 
 // ---------- photo ----------
 
+// Suggest family by marriage: 'any' time, by 'date' of the marriage, or 'none'.
+const inlaws = () => document.querySelector('input[name=inlaws]:checked').value;
+const setInlaws = (v) => { document.querySelector(`input[name=inlaws][value=${v || 'date'}]`).checked = true; };
+
 let opening = 0;
 async function loadPhoto(file) {
   const turn = ++opening; // if another picture is chosen meanwhile, this one gives way
   // What was typed for the last picture isn't about this one.
   if (state.hash) for (const id of ['dateText', 'placeText', 'occasion']) { $(id).value = ''; delete $(id).dataset.auto; }
+  setInlaws('');
   state.hash = ''; state.ready = false;
   state.file = file;
   state.photoName = file.name;
@@ -234,6 +239,7 @@ async function loadPhoto(file) {
   const saved = photos.get(hash);
   if (saved) for (const [id, v] of [['dateText', saved.date], ['placeText', saved.place], ['occasion', saved.occasion]]) if (v) { $(id).value = v; delete $(id).dataset.auto; }
 
+  if (saved) setInlaws(saved.inlaws);
   state.exif = await readExif(file).catch(() => ({}));
   if (turn !== opening) return;
   const notes = [];
@@ -275,7 +281,7 @@ const whoIs = (key) => { const p = peopleByKey().get(key); return p ? { key, ...
 function faceRecord(f) {
   return { id: f.id, box: f.box, m: f.embedding ? MODEL : undefined, e: f.embedding || null, thumb: f.thumb, q: f.quality, age: f.age,
     gender: f.manualGender ? f.detGender : f.gender, genderScore: f.manualGender ? f.detGenderScore : f.genderScore, sex: f.manualGender ? f.gender : '',
-    ageText: f.ageText || '', who: f.who || null, stranger: false, no: f.no || [], ...(f.weak ? { weak: true } : {}) };
+    ageText: f.ageText || '', married: f.married || '', who: f.who || null, stranger: false, no: f.no || [], ...(f.weak ? { weak: true } : {}) };
 }
 function fromRecord(r) {
   const f = { ...r, embedding: r.m === MODEL ? r.e : null, quality: r.q, no: [...(r.no || [])], source: 'saved' };
@@ -303,7 +309,7 @@ function resolveSaved() {
 function keepPhoto() {
   if (!state.hash || !state.ready || !$('rememberFaces').checked) return;
   savePhoto({ hash: state.hash, name: state.photoName, path: state.path, size: state.size, w: state.img.naturalWidth, h: state.img.naturalHeight,
-    orient: state.exif.orient || 1, date: givenDate(), place: $('placeText').value.trim(), occasion: $('occasion').value, caption: $('caption').textContent || photos.get(state.hash)?.caption || '',
+    orient: state.exif.orient || 1, date: givenDate(), place: $('placeText').value.trim(), occasion: $('occasion').value, inlaws: inlaws() === 'date' ? '' : inlaws(), caption: $('caption').textContent || photos.get(state.hash)?.caption || '',
     faces: state.faces.map((f, i) => ({ ...faceRecord(f), stranger: state.strangers.has(i) })) });
   renderFolder();
 }
@@ -314,7 +320,7 @@ function reopened(hashes) {
   state.faces = p.faces.map(fromRecord);
   state.anchors.clear(); state.strangers.clear(); state.excluded.clear(); state.selected = null;
   $('dateText').value = p.date || ($('dateText').dataset.auto ? $('dateText').value : '');
-  $('placeText').value = p.place; $('occasion').value = p.occasion;
+  $('placeText').value = p.place; $('occasion').value = p.occasion; setInlaws(p.inlaws);
   resolveSaved();
 }
 
@@ -340,6 +346,7 @@ function update() {
       dateText: $('dateText').value,
       placeText: $('placeText').value,
       occasion: $('occasion').value,
+      inlaws: inlaws(),
       coord: state.exif.lat != null ? { lat: state.exif.lat, lon: state.exif.lon } : null,
       anchors: state.anchors,
       excluded: state.excluded,
@@ -347,6 +354,12 @@ function update() {
       likeness: Object.keys(state.memory).length ? likeness : null,
     });
   } else state.result = null;
+  const who = [...state.anchors.values()].map((id) => state.tree?.people.get(id)).filter(Boolean).map((p) => p.given || p.name);
+  const names = who.length > 2 ? 'the people identified' : who.join(' or ');
+  $('inlawsNote').textContent = !who.length ? 'Works once you\'ve confirmed someone in the photo.'
+    : { any: `Anyone connected to ${names} by marriage is suggested, whatever the date.`,
+      date: `People who only married into ${names}'s family are suggested from about the time of that marriage.`,
+      none: `Only blood relatives of ${names} are suggested. You can still name anyone yourself.` }[inlaws()];
   render();
   keepPhoto();
 }
@@ -397,6 +410,10 @@ function qualityTag(f) {
   return `<span class="q q-bad" title="${esc(info)} — estimates are rough; set age/gender by hand if you know them">very rough</span>`;
 }
 
+const marriedPicker = (f, i) => `<select data-act="married" data-i="${i}" title="From how they look, or what you know. 'Not married yet' keeps their in-laws out and puts the photo before their wedding.">
+          <option value="">married? not sure</option>
+          <option value="no" ${f.married === 'no' ? 'selected' : ''}>not married yet</option>
+          <option value="yes" ${f.married === 'yes' ? 'selected' : ''}>married</option></select>`;
 function estimateText(f) {
   const parts = [];
   const r = ageRange(f);
@@ -430,6 +447,7 @@ function renderCards() {
       return `<div class="card${sel}" id="card-${i}" data-i="${i}">${head}
         <div class="title">${i + 1}. ${esc(p.name)} <span class="est">${esc(bornText(p))} · ${esc(idText(p))}</span></div>
         <div class="est">${estimateText(f)}${p.birth ? ` · actual age then ≈ ${Math.max(0, Math.round(yr.mean - p.birth.mid))}${yr.sd >= 3 ? ` (±${Math.round(yr.sd)})` : ''}` : ''}</div>
+        <div class="edit">${marriedPicker(f, i)}</div>
         ${f.rememberedAs ? `<div class="est">Face saved for future photos.${f.unlocked ? ` They may be in ${f.unlocked} more ${f.unlocked === 1 ? 'picture' : 'pictures'}: see <em>Known faces</em>.` : ''}</div>` : ''}
         <div class="foot"><button data-act="undo" data-i="${i}">Undo</button>
           ${pictureCount(p) ? `<button data-act="compare" data-i="${i}" data-p="${esc(p.id)}">Their other pictures</button>` : ''}
@@ -475,6 +493,7 @@ function renderCards() {
           <option value="male" ${f.manualGender && f.gender === 'male' ? 'selected' : ''}>male</option>
           <option value="female" ${f.manualGender && f.gender === 'female' ? 'selected' : ''}>female</option>
         </select>
+        ${marriedPicker(f, i)}
       </div></div></div>
       <ol class="cands">${cands}
         <li class="cand unk"><span>Someone not in this tree</span><span class="pct">${pct(res.unknownProb)}</span>
@@ -651,6 +670,8 @@ $('cards').addEventListener('change', (e) => {
     f.detGender ??= f.gender; f.detGenderScore ??= f.genderScore;
     if (el.value) { f.gender = el.value; f.genderScore = 0.97; f.manualGender = true; }
     else { f.gender = f.detGender; f.genderScore = f.detGenderScore; f.manualGender = false; }
+  } else if (el.dataset.act === 'married') {
+    f.married = el.value;
   } else if (el.dataset.act === 'pick') {
     const p = pickedPerson(el.value);
     if (p) { confirm(i, p.id); return; }
@@ -774,6 +795,7 @@ for (const id of ['dateText', 'placeText']) $(id).addEventListener('input', () =
   clearTimeout(t); t = setTimeout(update, 250);
 });
 $('occasion').addEventListener('change', update);
+$('inlaws').addEventListener('change', update);
 $('yearBanner').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-use]');
   if (!b) return;

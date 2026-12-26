@@ -70,7 +70,16 @@ input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color:
 .drop span { color: var(--muted); }
 .drop.done { border-style: solid; }
 .drop.done span { color: var(--ink); }
-.context label { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 8px; }
+.context label { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 8px; }
+.three { display: flex; border: 0; margin: 4px 0 0; padding: 0; }
+.three legend { padding: 0; margin-bottom: 4px; }
+.context .three label { display: block; flex: 1; cursor: pointer; }
+.three input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.three span { display: block; text-align: center; padding: 5px 6px; border: 1px solid var(--line); margin-left: -1px; background: var(--panel); }
+.three label:first-of-type span { border-radius: 7px 0 0 7px; margin-left: 0; }
+.three label:last-of-type span { border-radius: 0 7px 7px 0; }
+.three input:checked + span { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.three input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .opt { font-weight: normal; color: var(--muted); }
 .note { color: var(--muted); font-size: 13px; }
 

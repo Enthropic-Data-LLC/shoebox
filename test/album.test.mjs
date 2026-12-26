@@ -49,6 +49,12 @@ test('changes are dated and kept; opening a picture is not a change', () => {
   assert.deepEqual([named.at, undone.at], [10, 20]);
   assert.deepEqual(undone.log, [{ at: 10, text: 'named Dad' }, { at: 20, text: 'no longer Dad' }]);
   assert.equal(a.revise(undone, { ...undone }, 30).at, 20);
+  assert.equal(a.revise(undone, { ...undone, inlaws: 'none' }, 30).at, 30);
+  const single = a.revise(undone, { ...undone, faces: [{ ...undone.faces[0], married: 'no' }] }, 30);
+  assert.equal(single.log.at(-1).text, 'married: not yet');
+  assert.equal(a.fromFile(a.toFile([single], {})).photos.get(H(1)).faces[0].married, 'no');
+  const back = (inlaws) => a.fromFile(a.toFile([{ ...undone, inlaws }], {})).photos.get(H(1)).inlaws;
+  assert.deepEqual([back('none'), back('any'), back('<b>'), back(undefined)], ['none', 'any', '', '']);
 });
 
 test('the catalog file brings everything back', () => {

@@ -3,8 +3,8 @@
 // What's known about each picture: whose faces are where, and what the user said about it.
 // Pure module (no DOM). Pictures themselves are never changed; see folder.js for the files.
 //
-//   photo: { hash, name, path, size, w, h, orient, date, place, occasion, caption, at, faces: [face], log: [{ at, text }] }
-//   face:  { id, box, m (model), e (fingerprint), thumb, q, age, gender, genderScore, ageText,
+//   photo: { hash, name, path, size, w, h, orient, date, place, occasion, inlaws ('' | 'any' | 'none', see match.js), caption, at, faces: [face], log: [{ at, text }] }
+//   face:  { id, box, m (model), e (fingerprint), thumb, q, age, gender, genderScore, ageText, married ('' | 'no' | 'yes'),
 //            weak (too poor to compare), who: { key, name, life, living } | null, stranger, no: [key] }
 //
 // `hash` is of the file's contents, so a picture keeps its tags when it's renamed or moved.
@@ -18,15 +18,15 @@ const LOG = 200; // changes remembered per picture
 
 // ---------- what changed ----------
 
-const asked = (p) => ({ date: p.date || '', place: p.place || '', occasion: p.occasion || '',
+const asked = (p) => ({ date: p.date || '', place: p.place || '', occasion: p.occasion || '', inlaws: p.inlaws || '',
   faces: Object.fromEntries(p.faces.map((f) => [f.id, { who: f.who?.name || '', key: f.who?.key || '', stranger: !!f.stranger,
-    no: [...(f.no || [])].sort(), age: f.ageText || '', sex: f.sex || '', box: f.box.map(Math.round) }])) });
+    no: [...(f.no || [])].sort(), age: f.ageText || '', sex: f.sex || '', married: f.married || '', box: f.box.map(Math.round) }])) });
 
 // What the user did between two versions of a picture, in words. Empty if nothing.
 export function changes(before, after) {
-  const a = before ? asked(before) : { date: '', place: '', occasion: '', faces: {} }, b = asked(after);
+  const a = before ? asked(before) : { date: '', place: '', occasion: '', inlaws: '', faces: {} }, b = asked(after);
   const out = [];
-  for (const k of ['date', 'place', 'occasion']) if (a[k] !== b[k]) out.push(b[k] ? `${k}: ${b[k]}` : `${k} cleared`);
+  for (const k of ['date', 'place', 'occasion', 'inlaws']) if (a[k] !== b[k]) out.push(b[k] ? `${k}: ${b[k]}` : `${k} cleared`);
   for (const [id, f] of Object.entries(b.faces)) {
     const was = a.faces[id];
     if (!was) { if (f.key) out.push(`named ${f.who}`); else if (f.stranger) out.push('marked not in the tree'); continue; }
@@ -34,6 +34,7 @@ export function changes(before, after) {
     if (was.stranger !== f.stranger) out.push(f.stranger ? 'marked not in the tree' : 'no longer marked not in the tree');
     if (f.no.length > was.no.length) out.push('ruled someone out');
     if (was.age !== f.age) out.push(f.age ? `age: ${f.age}` : 'age cleared');
+    if (was.married !== f.married) out.push(`married: ${{ no: 'not yet', yes: 'yes' }[f.married] || 'not sure'}`);
     if (was.sex !== f.sex) out.push(`sex: ${f.sex || 'as detected'}`);
   }
   for (const id of Object.keys(a.faces)) if (!b.faces[id]) out.push(`removed a face${a.faces[id].who ? ` (${a.faces[id].who})` : ''}`);
@@ -144,10 +145,10 @@ export function fromFile(text) {
       return { id: str(f.id, 60), box: f.box.slice(), m: e ? str(f.m, 40) : undefined, e, thumb: pictureData(f.thumb), q: num(f.q) ?? 0.5, age: num(f.age),
         gender: ['male', 'female'].includes(f.gender) ? f.gender : 'unknown', genderScore: num(f.genderScore), sex: ['male', 'female'].includes(f.sex) ? f.sex : '',
         ageText: str(f.ageText, 40), who: f.who && str(f.who.key) ? { key: str(f.who.key), name: str(f.who.name), life: str(f.who.life, 60), living: f.who.living !== false } : null,
-        stranger: f.stranger === true, ...(f.weak === true ? { weak: true } : {}), no: list(f.no).map((k) => str(k)).filter(Boolean) };
+        married: ['no', 'yes'].includes(f.married) ? f.married : '', stranger: f.stranger === true, ...(f.weak === true ? { weak: true } : {}), no: list(f.no).map((k) => str(k)).filter(Boolean) };
     });
     photos.set(hash, { hash, name: str(p.name), path: str(p.path, 2000), size: num(p.size), w: num(p.w) || 1, h: num(p.h) || 1, orient: num(p.orient) || 1,
-      date: str(p.date), place: str(p.place), occasion: str(p.occasion, 20), caption: str(p.caption, 5000), at: num(p.at) || 0, faces,
+      date: str(p.date), place: str(p.place), occasion: str(p.occasion, 20), inlaws: ['any', 'none'].includes(p.inlaws) ? p.inlaws : '', caption: str(p.caption, 5000), at: num(p.at) || 0, faces,
       log: list(p.log).filter((l) => l && num(l.at) != null).map((l) => ({ at: l.at, text: str(l.text) })).slice(-LOG) });
   }
   for (const [key, v] of table(d.people)) {

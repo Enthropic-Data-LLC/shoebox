@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Married-in family.** Once someone in the photo is confirmed, their in-laws are suggested only from
+  about the time of the marriage that joined the families, even if the photo's date is a guess. A switch
+  beside the date can include them always, or leave them out and suggest only blood relatives.
+- **Not married yet.** Each face can be marked "not married yet" or "married". For someone confirmed, that
+  places the photo before or after their wedding, and keeps in-laws who weren't family yet down the list.
+  For anyone else, it favours people whose marriages fit.
 - **Your tags are kept with your pictures.** Open a folder of pictures and Shoebox saves who is where in
   small files beside them. The pictures themselves are never changed. `shoebox-catalog.json` brings
   everything back in another browser or on another computer; `NAME.jpg.xmp` holds names and face

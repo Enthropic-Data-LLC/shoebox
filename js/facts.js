@@ -50,7 +50,9 @@ export function photoFacts(result, tree, anchors, { dateText = '', placeText = '
     const width = sure[1] - sure[0];
     facts.date = {
       kind: 'estimate', likely, sure, conf: level(-width, -8, -20),
-      from: `the ages of ${year.anchoredBy.join(', ')}${year.given ? ' and the date you gave' : ''}`,
+      from: [`the ages of ${year.anchoredBy.join(', ')}`, ...(year.status || []).filter((s) => s.fits).map((s) => s.text),
+        year.given ? 'the date you gave' : ''].filter(Boolean).join(' and ')
+        + (year.status || []).filter((s) => !s.fits).map((s) => `. But ${s.text}: check`).join(''),
     };
   } else if (!year.given && result.jointYear && result.jointYear.sd < 20) {
     const j = result.jointYear;

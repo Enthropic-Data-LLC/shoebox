@@ -36,6 +36,10 @@ FamilySearch, and, if you ask for them, pictures your tree file links to.
 - **What the photo tells us.** As faces are confirmed, Shoebox fills in a likely date range, hard
   limits from births and deaths, the likely place, and possible occasions (a wedding, a funeral,
   a new baby). Each comes with a confidence level and a caption ready to copy.
+- **Knows when families joined.** People connected only by a marriage aren't suggested for photos from
+  before it, going by the recorded date or, failing that, the couple's first child or their ages. You can
+  also include them always, or leave them out. Marking someone "not married yet" puts the photo before
+  their wedding.
 - **Occasions.** Tell it the photo is from a wedding and it looks for weddings in the family of the
   people you've identified, then favours the couple and their families.
 - **Learns faces.** People you confirm are remembered (in your browser, and in your pictures folder if you open one), so they're spotted in
@@ -100,7 +104,8 @@ The page has a short guide built in ("How to use Shoebox"). In brief:
    download one catalog file for you to keep there. Use *＋ Mark a face* for faces it missed and *Look
    harder* for small ones.
 3. **Say what you know**, even roughly: when (`1920s`, `about 1915`, `1945–1955`), where, and
-   the occasion. A scan's file date is the scan date, so check the *When* box.
+   the occasion. A scan's file date is the scan date, so check the *When* box. *Married-in family* sets
+   whether in-laws are suggested: always, once married, or not at all.
 4. **Go through the faces.** Click a suggestion to see that person's other pictures, and drag those into
    age order. ✓ confirms a person, ✕ rules one out, *That's it* marks someone not in your tree. To name
    someone yourself, type a name or an ID number. You can also type an age for a face: `35`, `30–45`, `40s`, `late 30s`, `child`,
@@ -216,6 +221,9 @@ tree.ged ──► gedcom.js ──► people, families, dated & placed events �
   that renaming is safe; the look-back; the files kept in the folder; and the compare view. Looking back
   needs a stronger likeness than a tagged picture does, and holds off if a relative fits about as well.
   A catalog that can't be read, or an `.xmp` file from another program, is never overwritten.
+- **`js/marriages.js`**: tells blood relatives from family by marriage, and dates the marriage that joined
+  them. With several marriages in between, the latest counts. The chance is worked out for each possible
+  year of the photo, so an uncertain date gives an in-between answer, not a yes or no.
 - **`js/ageorder.js`**: puts a person's pictures in age order. Once you've ordered them, each age becomes
   the closest one to the face reading that fits the order, and dated pictures count most.
 - **`js/learn.js`, `portraits.py`**: read the tree's pictures. Browsers can't read other sites'

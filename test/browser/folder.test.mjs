@@ -114,6 +114,9 @@ test('tags are saved beside the pictures, found again, and the pictures never ch
   await page.waitForSelector('#cmpWhole img'); // a plain click still shows the picture
   await page.click('#cmpClose');
   await pick(page, 2, 'I3'); // by ID number
+  await page.click('#inlaws label:has([value=none])');
+  assert.match(await page.textContent('#inlawsNote'), /Only blood relatives/);
+  await page.selectOption('#card-2 [data-act=married]', 'no');
   await page.fill('#dateText', '1969'); await page.dispatchEvent('#dateText', 'change');
   await page.waitForTimeout(2500); await saved(page);
   const after = await files(page);
@@ -143,7 +146,10 @@ test('tags are saved beside the pictures, found again, and the pictures never ch
   await page.click('#cmpClose');
 
   // Going from a picture with more faces to one with fewer, and back.
+  assert.equal(await page.isChecked('#inlaws [value=none]'), true, 'saved with the picture');
+  assert.equal(await page.inputValue('#card-2 [data-act=married]'), 'no');
   await openPic(page, 'scans/al.png');
+  assert.equal(await page.isChecked('#inlaws [value=date]'), true, 'and not carried over to the next');
   assert.equal(await page.locator('.card').count(), 1);
   await openPic(page, 'crew.jpg');
 
