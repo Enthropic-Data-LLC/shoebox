@@ -54,8 +54,8 @@ export function setupPicker({ people, value, find, idText, detail }) {
     if (box && box !== input) close();
     box = input;
     // Someone already chosen: offer everyone again, as when the box is empty.
-    found = matching(all, find(box.value) ? '' : box.value, idText);
-    if (find(box.value)) found.sort((a, b) => (b === find(box.value)) - (a === find(box.value)));
+    const chosen = find(box.value); // once: it reads the whole tree
+    found = chosen ? [chosen, ...all.filter((p) => p !== chosen)] : matching(all, box.value, idText);
     menu.replaceChildren(...found.slice(0, SHOWN).map((p, i) => {
       const o = document.createElement('div'), b = document.createElement('strong');
       o.id = `person-${i}`; o.dataset.n = i; o.setAttribute('role', 'option'); o.setAttribute('aria-selected', 'false');
