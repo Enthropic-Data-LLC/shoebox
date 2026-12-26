@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Enthropic Data LLC
 import { initFamilySearch, fetchFamily, fsAvailable, circleOut, forgetFamilySearch } from './familysearch.js';
+import { setupPicker } from './picker.js';
 import { parseGedcom, lifespanText, bornText, findById, idOfKey, idText } from './gedcom.js';
 import { matchFaces, explain, ageRange, parseAgeRange, fmtRange } from './match.js';
 import { detectFaces, analyzeBox, faceThumb, loadModels, canFingerprint } from './faces.js';
@@ -67,9 +68,6 @@ function loadTree(text, name, remember = $('rememberTree').checked) {
   $('gedLabel').textContent = `${name} — ${tree.people.size} people, ${tree.families.size} families (click or drop to change)`;
   $('gedDrop').classList.add('done');
   $('placeList').innerHTML = tree.places.slice(0, 500).map((p) => `<option value="${esc(p.name)}">`).join('');
-  $('peopleList').innerHTML = [...tree.people.values()]
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((p) => `<option value="${esc(pickValue(p))}">`).join('');
   for (const [fi, pid] of state.anchors) if (!tree.people.has(pid)) state.anchors.delete(fi);
   resolveSaved();
   saveMemory();
@@ -77,12 +75,22 @@ function loadTree(text, name, remember = $('rememberTree').checked) {
   return tree.people.size;
 }
 
+// Sorting thousands of names takes a moment, so once per tree.
+let byName = {};
+function peopleByName() {
+  if (byName.tree !== state.tree) byName = { tree: state.tree, list: [...state.tree.people.values()].sort((a, b) => a.name.localeCompare(b.name)) };
+  return byName.list;
+}
 const pickValue = (p) => `${p.name} (${bornText(p)}) ${idText(p)}`;
 function pickedPerson(value) {
   if (!value.trim() || !state.tree) return null;
   const exact = [...state.tree.people.values()].filter((p) => p.name.toLowerCase() === value.trim().toLowerCase());
   return exact.length === 1 ? exact[0] : exact.length ? null : findById(state.tree.people, value);
 }
+setupPicker({
+  people: () => state.tree ? peopleByName() : [], value: pickValue, find: pickedPerson, idText,
+  detail: (p) => `${bornText(p)} · ${idText(p)}`,
+});
 
 // ---------- known faces ----------
 // state.memory is the catalog: what it holds and how faces are compared is in catalog.js.
@@ -411,12 +419,10 @@ $('aboutPick').addEventListener('change', (e) => {
 });
 $('aboutName').addEventListener('change', (e) => {
   const p = pickedPerson(e.target.value);
-  e.target.setCustomValidity(p || !e.target.value.trim() ? '' : 'Pick someone from the list, or type their full ID number');
-  if (!p) { e.target.reportValidity(); return; }
+  if (!p) return; // left half typed
   setAbout(whoIs(p.key));
   update();
 });
-$('aboutName').addEventListener('input', (e) => e.target.setCustomValidity(''));
 
 // ---------- rendering ----------
 
@@ -554,7 +560,7 @@ function renderCards() {
         <li class="cand unk"><span>Someone not in this tree</span><span class="pct">${pct(res.unknownProb)}</span>
           <button data-act="stranger" data-i="${i}">That's it</button></li>
       </ol>
-      <div class="pick">Or <input list="peopleList" data-act="pick" data-i="${i}" placeholder="name or ID number…" title="Type a name, or an ID such as ABCD-123"></div>
+      <div class="pick">Or <input data-people data-act="pick" data-i="${i}" placeholder="name or ID number…" title="Type a name, or an ID such as ABCD-123"></div>
       <div class="foot"><button data-act="remove" data-i="${i}">Not a face — remove box</button></div>
     </div>`;
   }).join('');
@@ -745,7 +751,7 @@ $('cards').addEventListener('change', (e) => {
   } else if (el.dataset.act === 'pick') {
     const p = pickedPerson(el.value);
     if (p) { confirm(i, p.id); return; }
-    el.setCustomValidity('Pick someone from the list, or type their full ID number'); el.reportValidity(); return;
+    return; // left half typed
   }
   update();
 });

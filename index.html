@@ -85,7 +85,7 @@
         <option value="other">Other (holiday, reunion, birthday…)</option>
       </select></label>
       <label><span id="aboutWord">About</span> <select id="aboutPick" title="Whose occasion it is: a face in the photo, even if you don't know their name yet, or someone in the tree"></select></label>
-      <label id="aboutNameRow" hidden><span>Name</span> <input id="aboutName" list="peopleList" placeholder="name or ID number…" autocomplete="off"></label>
+      <label id="aboutNameRow" hidden><span>Name</span> <input id="aboutName" data-people placeholder="name or ID number…" autocomplete="off"></label>
       <div id="aboutNote" class="note"></div>
       <fieldset id="inlaws" class="three">
         <legend>Married-in family</legend>
@@ -150,7 +150,6 @@
 </main>
 
 <datalist id="placeList"></datalist>
-<datalist id="peopleList"></datalist>
 
 <footer>
   <label><input type="checkbox" id="rememberTree" checked> Remember this tree in this browser</label>
@@ -213,7 +212,7 @@
     <strong>Learn from your tree's pictures</strong>
     <p id="learnText" class="note"></p>
     <label id="learnFromRow" class="learnfrom" hidden>Start with the family of
-      <input id="learnFrom" list="peopleList" autocomplete="off" placeholder="name or ID number"></label>
+      <input id="learnFrom" data-people autocomplete="off" placeholder="name or ID number"></label>
     <div class="fsbtns">
       <button id="learnWeb" type="button" hidden></button>
       <label id="learnFolderLabel" class="btn" hidden>Choose your pictures folder…<input id="learnFolder" type="file" webkitdirectory multiple hidden></label>
