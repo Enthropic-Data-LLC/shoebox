@@ -284,7 +284,7 @@ See [THIRD_PARTY.md](THIRD_PARTY.md). Shoebox isn't affiliated with or endorsed 
 
 ## License
 
-Copyright © 2026 Enthropic Data LLC.
+Shoebox is a product of Enthropic Data LLC. Copyright © 2026 Enthropic Data LLC.
 
 Shoebox is free software: you can redistribute it and/or modify it under the terms of the
 [GNU General Public License](LICENSE), version 3 or (at your option) any later version. It is
