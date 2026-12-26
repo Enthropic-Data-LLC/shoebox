@@ -4,7 +4,7 @@
 # Publish on 127.0.0.1 only: the server can hold a logged-in FamilySearch session.
 
 # Stage 1: fetch the face-model packages (the browser does the face work; no Node at run time).
-FROM docker.io/library/node:22-slim AS models
+FROM docker.io/library/node:26-slim AS models
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
@@ -12,7 +12,7 @@ COPY tools/get-models.mjs tools/
 RUN node tools/get-models.mjs
 
 # Stage 2: a small Python server.
-FROM docker.io/library/python:3.13-slim
+FROM docker.io/library/python:3.15-slim
 COPY requirements.txt /tmp/requirements.txt
 # getmyancestors asks for a requests with known holes, and for diskcache, which only its own window uses.
 RUN pip install --no-cache-dir -r /tmp/requirements.txt \
