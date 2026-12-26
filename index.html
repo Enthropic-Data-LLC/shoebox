@@ -35,7 +35,8 @@
         <li><strong>Add a photo.</strong> Scans of old prints are fine, grainy ones too. Faces are found
           automatically; use <em>＋ Mark a face</em> for one that was missed, or <em>Look harder</em> for small faces.</li>
         <li><strong>Say what you know,</strong> even roughly: when ("1920s", "about 1915"), where, and the
-          occasion (a wedding, a funeral, a new baby). Every bit narrows the search.</li>
+          occasion (a wedding, a funeral, a new baby), and whose it was: pick the bride's face, or a name. Every bit
+          narrows the search.</li>
         <li><strong>Go through the faces.</strong> Each face lists the likeliest people, with reasons: their
           age then, sex, where they lived, how they're related to anyone already identified.
           Click a suggestion to see the pictures that person was already named in, and drag those into age
@@ -83,6 +84,9 @@
         <option value="baby">New baby / christening</option>
         <option value="other">Other (holiday, reunion, birthday…)</option>
       </select></label>
+      <label><span id="aboutWord">About</span> <select id="aboutPick" title="Whose occasion it is: a face in the photo, even if you don't know their name yet, or someone in the tree"></select></label>
+      <label id="aboutNameRow" hidden><span>Name</span> <input id="aboutName" list="peopleList" placeholder="name or ID number…" autocomplete="off"></label>
+      <div id="aboutNote" class="note"></div>
       <fieldset id="inlaws" class="three">
         <legend>Married-in family</legend>
         <label><input type="radio" name="inlaws" value="any"><span>Include</span></label>

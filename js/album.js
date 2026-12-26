@@ -3,7 +3,9 @@
 // What's known about each picture: whose faces are where, and what the user said about it.
 // Pure module (no DOM). Pictures themselves are never changed; see folder.js for the files.
 //
-//   photo: { hash, name, path, size, w, h, orient, date, place, occasion, inlaws ('' | 'any' | 'none', see match.js), caption, at, faces: [face], log: [{ at, text }] }
+//   photo: { hash, name, path, size, w, h, orient, date, place, occasion, inlaws ('' | 'any' | 'none', see match.js), caption,
+//            about (whose occasion): { face: id of a face in it } | { key, name, life, living } | null,
+//            naming (true if the caption names anyone who may be living), at, faces: [face], log: [{ at, text }] }
 //   face:  { id, box, m (model), e (fingerprint), thumb, q, age, gender, genderScore, ageText, married ('' | 'no' | 'yes'),
 //            weak (too poor to compare), who: { key, name, life, living } | null, stranger, no: [key] }
 //
@@ -18,15 +20,16 @@ const LOG = 200; // changes remembered per picture
 
 // ---------- what changed ----------
 
-const asked = (p) => ({ date: p.date || '', place: p.place || '', occasion: p.occasion || '', inlaws: p.inlaws || '',
+const asked = (p) => ({ date: p.date || '', place: p.place || '', occasion: p.occasion || '', inlaws: p.inlaws || '', about: p.about?.key || p.about?.face || '',
   faces: Object.fromEntries(p.faces.map((f) => [f.id, { who: f.who?.name || '', key: f.who?.key || '', stranger: !!f.stranger,
     no: [...(f.no || [])].sort(), age: f.ageText || '', sex: f.sex || '', married: f.married || '', box: f.box.map(Math.round) }])) });
 
 // What the user did between two versions of a picture, in words. Empty if nothing.
 export function changes(before, after) {
-  const a = before ? asked(before) : { date: '', place: '', occasion: '', inlaws: '', faces: {} }, b = asked(after);
+  const a = before ? asked(before) : { date: '', place: '', occasion: '', inlaws: '', about: '', faces: {} }, b = asked(after);
   const out = [];
   for (const k of ['date', 'place', 'occasion', 'inlaws']) if (a[k] !== b[k]) out.push(b[k] ? `${k}: ${b[k]}` : `${k} cleared`);
+  if (a.about !== b.about) out.push(!b.about ? 'about cleared' : `about: ${after.about.name || 'a face in it'}`);
   for (const [id, f] of Object.entries(b.faces)) {
     const was = a.faces[id];
     if (!was) { if (f.key) out.push(`named ${f.who}`); else if (f.stranger) out.push('marked not in the tree'); continue; }
@@ -126,6 +129,7 @@ const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
 const pictureData = (v) => (typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 200000 ? v : '');
 const table = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).filter(([k]) => k !== '__proto__') : []);
 const list = (v) => (Array.isArray(v) ? v : []);
+const person = (v) => (v && str(v.key) ? { key: str(v.key), name: str(v.name), life: str(v.life, 60), living: v.living !== false } : null);
 function unprint(x) {
   try { const e = toPrint(x.e); return e.length === 128 && e.every(isFinite) ? e : null; } catch { return null; }
 }
@@ -144,11 +148,12 @@ export function fromFile(text) {
       const e = unprint(f);
       return { id: str(f.id, 60), box: f.box.slice(), m: e ? str(f.m, 40) : undefined, e, thumb: pictureData(f.thumb), q: num(f.q) ?? 0.5, age: num(f.age),
         gender: ['male', 'female'].includes(f.gender) ? f.gender : 'unknown', genderScore: num(f.genderScore), sex: ['male', 'female'].includes(f.sex) ? f.sex : '',
-        ageText: str(f.ageText, 40), who: f.who && str(f.who.key) ? { key: str(f.who.key), name: str(f.who.name), life: str(f.who.life, 60), living: f.who.living !== false } : null,
+        ageText: str(f.ageText, 40), who: person(f.who),
         married: ['no', 'yes'].includes(f.married) ? f.married : '', stranger: f.stranger === true, ...(f.weak === true ? { weak: true } : {}), no: list(f.no).map((k) => str(k)).filter(Boolean) };
     });
     photos.set(hash, { hash, name: str(p.name), path: str(p.path, 2000), size: num(p.size), w: num(p.w) || 1, h: num(p.h) || 1, orient: num(p.orient) || 1,
-      date: str(p.date), place: str(p.place), occasion: str(p.occasion, 20), inlaws: ['any', 'none'].includes(p.inlaws) ? p.inlaws : '', caption: str(p.caption, 5000), at: num(p.at) || 0, faces,
+      date: str(p.date), place: str(p.place), occasion: str(p.occasion, 20), inlaws: ['any', 'none'].includes(p.inlaws) ? p.inlaws : '', caption: str(p.caption, 5000),
+      about: person(p.about) || (str(p.about?.face) ? { face: str(p.about.face, 60) } : null), naming: p.naming === true, at: num(p.at) || 0, faces,
       log: list(p.log).filter((l) => l && num(l.at) != null).map((l) => ({ at: l.at, text: str(l.text) })).slice(-LOG) });
   }
   for (const [key, v] of table(d.people)) {
@@ -210,7 +215,7 @@ export function storedArea([x, y, w, h], W, H, orient = 1) {
 // Returns '' if there would be nothing in it. hideLiving leaves out people who may be alive.
 export function toXmp(photo, { hideLiving = true } = {}) {
   const faces = photo.faces.filter((f) => f.who?.name && !(hideLiving && f.who.living));
-  const hidden = photo.faces.some((f) => f.who?.name && hideLiving && f.who.living);
+  const hidden = hideLiving && (photo.naming || photo.faces.some((f) => f.who?.name && f.who.living));
   if (!faces.length && !photo.date && !photo.place) return '';
   const names = [...new Set(faces.map((f) => f.who.name))];
   // Names repeat in families, ID numbers don't.

@@ -9,6 +9,7 @@
 // is always a candidate, so a weak best match shows up as weak.
 
 import { parseDate, relationPathsFrom, relationLabel, placeTokens } from './gedcom.js';
+import { chanceIn, hasDate, inYear, normCdf, occasionFit, ownEvents, yearOf } from './occasion.js';
 import { bloodOf, byMarriage, firstMarriage, joinedBy, statusFits } from './marriages.js';
 
 const NOW = new Date().getFullYear() + new Date().getMonth() / 12;
@@ -16,14 +17,6 @@ const EARLIEST = 1840; // photography barely existed before this
 const KIN_SHARE = 0.6; // share of the in-tree chance for relatives of confirmed people
 const KNOWN_SHARE = 0.05, KNOWN_MAX = 0.5; // ...for each person already named in other pictures, and for all of them
 const UNKNOWN_SHARE = 0.25; // prior mass for "not in this tree"
-
-const normCdf = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
-function erf(x) {
-  const s = Math.sign(x); x = Math.abs(x);
-  const t = 1 / (1 + 0.3275911 * x);
-  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
-  return s * y;
-}
 
 // How wrong face-age estimates tend to be grows with age.
 export const faceAgeSd = (age) => 3 + 0.15 * age;
@@ -156,6 +149,7 @@ export function yearPosterior(prior, faces, anchors, people) {
 }
 
 const OCCASION_TAGS = { wedding: ['MARR'], funeral: ['DEAT', 'BURI'], baby: ['BIRT', 'CHR', 'BAPM'] };
+const ABOUT_BOOST = 40;    // the person the picture is about, against anyone else in the tree
 const OCCASION_BOOST = 30; // how much likelier a year with a matching family event is
 
 // Dated events of the chosen kind among the identified people and their family (2 steps:
@@ -182,18 +176,25 @@ function occasionEvents(people, anchorIds, occasion) {
 function occasionPrior(prior, events) {
   if (prior.sharp || !events.length) return prior;
   const grid = prior.grid.map((g) => {
-    const n = events.filter((e) => g.y >= e.date.min - 0.25 && g.y <= e.date.max + 0.25).length;
+    const n = events.filter((e) => inYear(e.date, g.y)).length;
     return { ...g, w: g.w * (1 + OCCASION_BOOST * n) };
   });
   normalize(grid);
   return { ...prior, grid };
 }
 
-function chanceIn(grid, d) {
-  let p = 0;
-  for (const g of grid) if (g.y >= d.min - 0.25 && g.y <= d.max + 0.25) p += g.w;
-  return p;
+// The picture is about someone known: their own wedding, birth or funeral dates it.
+function aboutPrior(prior, events, person, occasion) {
+  if (prior.sharp || !events.length) return prior;
+  const all = prior.grid.map((g) => ({ ...g, w: g.w * occasionFit(events, person, occasion, g.y) * (occasion === 'funeral' ? 1 : aliveAt(person, g.y)) }));
+  const top = Math.max(...all.map((g) => g.w));
+  const grid = all.filter((g) => g.w > top / 1e5); // years that can't matter only cost time
+  normalize(grid);
+  return { ...prior, grid };
 }
+// Their events in the shape occasionEvents gives; a date that was worked out covers a few years.
+const asEvents = (events) => events.map((e) => ({ people: e.people, tag: e.tag, place: e.place, chance: 0, how: e.how,
+  date: e.date || { min: e.mid - e.sd, max: e.mid + e.sd, mid: e.mid, sd: e.sd, approx: true, text: yearOf(e) } }));
 
 export function yearSummary(post) {
   const mean = post.grid.reduce((a, g) => a + g.y * g.w, 0);
@@ -258,6 +259,7 @@ function placeAffinity(p, ctx, Y) {
  * ctx:    {dateText, placeText, anchors: Map(faceIndex -> personId), excluded: Map(faceIndex -> Set(personId)),
  *          inlaws: 'any' | 'date' | 'none': suggest people connected to the identified ones only by marriage
  *            always, once the marriage had happened (default), or never,
+ *          about: { face: index } | { person: id } | null: whose occasion it is, if the user said,
  *          likeness: (faceIndex, personId) => {sim, lr} | null} (see catalog.js)
  * tree:   result of parseGedcom
  * returns {year, faces: [{candidates:[{person, prob, ...reasons}], unknownProb}]}
@@ -268,19 +270,28 @@ export function matchFaces(faces, tree, ctx) {
   const anchorIds = [...anchors.values()];
   // An occasion (wedding, funeral, new baby) ties the photo to a family event of the people
   // identified: favour the years of those events, then the people they were about.
-  const occEvents = occasionEvents(people, anchorIds, ctx.occasion);
-  const prior = occasionPrior(yearPrior(ctx.dateText), occEvents);
+  // If the user said whose it is, only that person's own events count. A face nobody has named yet
+  // is matched to people whose event fits the date instead (see aboutFace below).
+  const aboutId = [ctx.about?.person, anchors.get(ctx.about?.face)].find((id) => people.has(id)) ?? null;
+  const aboutFace = aboutId == null && ctx.occasion !== 'funeral' && hasDate(ctx.occasion) && faces[ctx.about?.face] ? ctx.about.face : null;
+  const own = aboutId == null ? [] : ownEvents(people, aboutId, ctx.occasion);
+  const occEvents = aboutId != null && hasDate(ctx.occasion) ? asEvents(own) : occasionEvents(people, anchorIds, ctx.occasion);
+  const prior = aboutId != null ? aboutPrior(yearPrior(ctx.dateText), own, people.get(aboutId), ctx.occasion)
+    : occasionPrior(yearPrior(ctx.dateText), occEvents);
   const post = yearPosterior(prior, faces, anchors, people);
   const year = yearSummary(post);
   // Coarsen the grid for speed when the range is wide.
   const grid = coarsen(post.grid, 120);
+  const step = grid.length > 1 ? Math.max(1, grid[1].y - grid[0].y) : 1;
 
   const placeMatch = placeMatcher(ctx.placeText);
   const coord = ctx.coord || (placeMatch ? nearestCoord(ctx.placeText, places) : null);
   const pctx = { placeMatch, coord };
 
   const kin = new Map(); // pid -> {mult, label, of}
-  const fromAnchor = anchorIds.map((aid) => [aid, relationPathsFrom(people, aid, 6)]);
+  // Whoever the picture is about brings their family, whether or not they're in it.
+  const centre = [...new Set(aboutId == null ? anchorIds : [...anchorIds, aboutId])];
+  const fromAnchor = centre.map((aid) => [aid, relationPathsFrom(people, aid, 6)]);
   for (const pid of people.keys()) {
     let best = { mult: 1 };
     for (const [aid, paths] of fromAnchor) {
@@ -291,13 +302,18 @@ export function matchFaces(faces, tree, ctx) {
     }
     kin.set(pid, best);
   }
+  // Very likely in it themselves, except at their own funeral.
+  if (aboutId != null && !anchorIds.includes(aboutId)) {
+    kin.set(aboutId, ctx.occasion === 'funeral' ? { mult: 0.1 } : { mult: ABOUT_BOOST, occasion: 'the photo is about them' });
+  }
   // The couple at a wedding, the baby at a christening: likely in the photo if their event fits.
   for (const e of occEvents) {
     e.chance = chanceIn(post.grid, e.date);
     if (ctx.occasion === 'funeral') continue; // the person it was for isn't in the photo
+    if (aboutFace != null) continue; // the user said which face it is
     for (const pid of e.people) {
       const k = kin.get(pid);
-      if (!k || anchorIds.includes(pid)) continue;
+      if (!k || anchorIds.includes(pid) || pid === aboutId) continue;
       k.mult *= 1 + 10 * e.chance;
       if (e.chance >= 0.1) k.occasion = `${e.tag === 'MARR' ? 'married' : 'born'} ${e.date.text || Math.floor(e.date.mid)}: fits the ${ctx.occasion === 'wedding' ? 'wedding' : 'occasion'}`;
     }
@@ -335,7 +351,8 @@ export function matchFaces(faces, tree, ctx) {
       if (inlaws === 'none' && anchorIds.length && !isBlood(p.id)) continue;
       const union = wed.get(p.id), early = notYet.has(p.id) ? 0.05 : 1;
       const first = f.married ? firstMarriage(people, p.id) : null;
-      let lStatus = 0;
+      let lStatus = 0, lEvent = 0;
+      const events = fi === aboutFace ? ownEvents(people, p.id, ctx.occasion) : null;
       // age & alive, averaged over photo-year uncertainty
       // vec[g]: how well p fits this face if the photo is from grid year g (kept for the
       // relative-age pass, where all faces must share one year).
@@ -349,6 +366,7 @@ export function matchFaces(faces, tree, ctx) {
         vec[gi] = p.birth && range ? alive * ageLikelihood(range, g.y - p.birth.mid, p.birth.sd) : alive / 90;
         vec[gi] *= joined;
         if (f.married) { const s = statusFits(first, f.married, g.y); vec[gi] *= s; lStatus += g.w * s; }
+        if (events) { const s = occasionFit(events, p, ctx.occasion, g.y, step); vec[gi] *= s; lEvent += g.w * s; }
         lAge += g.w * vec[gi];
       }
       if (p.birth) ageAtMean = year.mean - p.birth.mid;
@@ -368,14 +386,14 @@ export function matchFaces(faces, tree, ctx) {
       const lFace = like ? like.lr : 1;
       const k = kin.get(p.id);
       const other = lSex * lPlace * lFace * k.mult;
-      rows.push({ person: p, score: lAge * other, other, vec, lAge, lAlive, lThere, notYet: notYet.get(p.id), status: f.married && first !== null ? { married: f.married, first, chance: lStatus } : null, wed: wed.has(p.id) ? { union, chance: lAlive ? lThere / lAlive : 1 } : null, ageAtMean, lSex, place: pa, like, kin: k });
+      rows.push({ person: p, event: events ? { type: ctx.occasion, fit: lEvent, dates: events } : null, score: lAge * other, other, vec, lAge, lAlive, lThere, notYet: notYet.get(p.id), status: f.married && first !== null ? { married: f.married, first, chance: lStatus } : null, wed: wed.has(p.id) ? { union, chance: lAlive ? lThere / lAlive : 1 } : null, ageAtMean, lSex, place: pa, like, kin: k });
     }
     // Family photos are mostly family: once someone is confirmed, their close relatives (up to
     // first cousins and in-laws, 4 steps) together get at least KIN_SHARE of the chance, however
     // many other people the tree holds (a big tree would otherwise drown them out). Closer
     // relatives still weigh more within that share.
     const placeW = (r) => (r.place?.e ? 1 + 3 * r.place.s : r.place ? 0.8 : 1);
-    if (anchorIds.length) {
+    if (centre.length) {
       let kinMass = 0, restMass = 0;
       for (const r of rows) (r.kin.mult >= 2 ? (kinMass += r.lThere * r.kin.mult * placeW(r)) : (restMass += r.lThere * placeW(r)));
       const all = kinMass + restMass;
@@ -412,7 +430,7 @@ export function matchFaces(faces, tree, ctx) {
   const joint = jointLabelling(results, faces, anchors, people, ctx.strangers || new Set(), grid);
   // Blend the group view with each face's own: the group view gets more say once a date is
   // given or someone is identified. (On its own it is overconfident that everyone is in the tree.)
-  const mix = anchors.size || prior.sharp ? 0.75 : 0.5;
+  const mix = centre.length || prior.sharp ? 0.75 : 0.5;
   for (const [fi, r] of results.entries()) {
     if (anchors.has(fi) || !r.candidates.length) continue;
     const m = joint.marginals.get(fi);
@@ -435,7 +453,7 @@ export function matchFaces(faces, tree, ctx) {
     for (const c of r.candidates.slice(0, 6)) c.rel = relativeNotes(fi, c.person, joint.best, faces, people, anchors);
   }
 
-  return { occasion: ctx.occasion ? { type: ctx.occasion, events: occEvents.sort((x, y) => y.chance - x.chance) } : null, year: { ...year, grid: post.grid, given: prior.given, sharp: prior.sharp, anchoredBy: post.used, status: post.status }, results, placeCoord: coord, relative: relativeOrder(faces, ctx.strangers, anchors, people), jointYear: prior.sharp ? null : joint.year };
+  return { occasion: ctx.occasion ? { type: ctx.occasion, about: aboutId, face: aboutFace, events: occEvents.sort((x, y) => y.chance - x.chance) } : null, year: { ...year, grid: post.grid, given: prior.given, sharp: prior.sharp, anchoredBy: post.used, status: post.status, about: own.length ? { name: people.get(aboutId).name, type: ctx.occasion } : null }, results, placeCoord: coord, relative: relativeOrder(faces, ctx.strangers, anchors, people), jointYear: prior.sharp ? null : joint.year };
 }
 
 // ---------- relative ages ----------
@@ -658,7 +676,14 @@ export function explain(row, face, year) {
     out.push({ tone: row.place.s > 0.4 ? 'good' : 'meh', text: `${e.label.toLowerCase()} in ${e.place}${e.date ? ` (${e.date.text})` : ''}` });
   }
   if (row.kin?.label) out.push({ tone: 'good', text: `${row.kin.label} of ${row.kin.of}` });
-  if (row.status) {
+  if (row.event) {
+    const { type, fit, dates } = row.event;
+    const word = type === 'wedding' ? 'married' : 'born';
+    const when = dates.map(yearOf).join(' and ');
+    out.push(!dates.length ? { tone: 'meh', text: type === 'wedding' ? 'no marriage in tree' : 'no birth date in tree' }
+      : fit > 5 ? { tone: 'good', text: `${word} ${when}: fits the ${type === 'wedding' ? 'wedding' : 'baby'}` }
+        : fit < 0.15 ? { tone: 'bad', text: `${word} ${when}, not then` } : { tone: 'meh', text: `${word} ${when}` });
+  } else if (row.status) {
     const { married, first, chance } = row.status;
     const y = first && `${first.how === 'recorded' ? '' : 'about '}${Math.floor(first.mid)}`;
     const tone = chance > 0.7 ? 'good' : chance < 0.35 ? 'bad' : 'meh';

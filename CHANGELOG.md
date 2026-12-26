@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Whose occasion it is.** Next to *Occasion*, pick the bride's (or groom's, or baby's) face, even without knowing
+  her name, or someone in the tree. A face is matched to people who married around the photo's date; a named
+  person's own wedding, birth or death dates the photo, and their family is suggested first.
+- **Weddings, births and deaths in every month count.** Those in autumn and winter were often ignored when dating a photo.
+- **Captions that name someone who may be living** no longer reach the .xmp files when they're only a guess or the
+  couple at a wedding, unless you chose to name living people there.
 - **Closing the face popup** is easier: Close is a button that stays in view, Cancel sits under the face, and a
   click outside the popup closes it. None of them decides anything about the face.
 - **Faces no longer end up in the wrong picture** when another one is opened while *Look harder* or *Mark a face*

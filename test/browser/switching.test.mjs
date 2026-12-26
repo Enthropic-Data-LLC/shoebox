@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Enthropic Data LLC
 // Opening another picture while faces are still being read. The face reader is a slow stand-in, so
-// this is quick and the timing is certain.
+// this is quick and the timing is certain. Also: saying whose occasion a picture shows.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { root, visit } from './setup.mjs';
+import { root, sample, visit } from './setup.mjs';
 
 const READER = `
 const face = (box) => ({ box, age: 30, gender: 'male', genderScore: 0.9, quality: 0.9, embedding: null });
@@ -57,5 +57,33 @@ test('a face marked by hand stays with its own picture', async (t) => {
   await open(page, 'docs/screenshot.png');
   await finish(page);
   assert.deepEqual(await boxes(page), [100]);
+  assert.deepEqual(errors, []);
+});
+
+test('whose wedding: a face or a name, kept with the picture', async (t) => {
+  const { page, errors } = await start(t);
+  await page.setInputFiles('#gedFile', { name: 'sample.ged', mimeType: 'text/plain', buffer: Buffer.from(sample) });
+  await page.waitForSelector('#card-0 .cand');
+  const about = () => page.evaluate(() => window.kinlens.state.about);
+  await page.selectOption('#occasion', 'wedding');
+  assert.equal(await page.textContent('#aboutWord'), 'Bride or groom');
+  await page.selectOption('#aboutPick', { label: 'Face 1' });
+  assert.ok((await about()).face);
+  assert.match(await page.textContent('#aboutNote'), /people who married around/);
+  assert.match(await page.textContent('#card-0'), /married/);
+  await page.selectOption('#aboutPick', 'name');
+  await page.fill('#aboutName', 'George Hollis'); await page.press('#aboutName', 'Tab');
+  assert.equal((await about()).name, 'George Hollis');
+  assert.match(await page.textContent('#aboutNote'), /George Hollis married .*dated from that/);
+  assert.match(await page.textContent('#caption'), /The wedding of George Hollis and/);
+  assert.match(await page.textContent('#yearBanner'), /when George Hollis married/);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await open(page, 'docs/screenshot.png');
+  assert.equal(await about(), null, 'the next picture starts afresh');
+  await open(page, 'test/fixtures/apollo11.jpg');
+  assert.equal((await about()).name, 'George Hollis');
+  assert.equal(await page.inputValue('#aboutPick'), 'key');
+  await page.selectOption('#aboutPick', '');
+  assert.equal(await about(), null);
   assert.deepEqual(errors, []);
 });

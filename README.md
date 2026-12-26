@@ -104,7 +104,8 @@ The page has a short guide built in ("How to use Shoebox"). In brief:
    download one catalog file for you to keep there. Use *＋ Mark a face* for faces it missed and *Look
    harder* for small ones.
 3. **Say what you know**, even roughly: when (`1920s`, `about 1915`, `1945–1955`), where, and
-   the occasion. A scan's file date is the scan date, so check the *When* box. *Married-in family* sets
+   the occasion. If it's a wedding, a funeral or a new baby, also say whose: pick the bride's face, even if you
+   don't know her name yet, or someone in the tree. A scan's file date is the scan date, so check the *When* box. *Married-in family* sets
    whether in-laws are suggested: always, once married, or not at all.
 4. **Go through the faces.** Click a suggestion to see that person's other pictures, and drag those into
    age order. ✓ confirms a person, ✕ rules one out, *That's it* marks someone not in your tree. To name
@@ -214,6 +215,8 @@ tree.ged ──► gedcom.js ──► people, families, dated & placed events �
   like faces confirmed before. A beam search then scores whole groups (face 1 = A, face 2 = B…) on
   one shared year and on how the age gaps fit. Occasions add weight to the years of family
   weddings, deaths or births.
+- **`js/occasion.js`**: whose occasion it is. A marked face is matched to people whose own wedding or birth fits
+  each year; a named person's own event dates the photo.
 - **`js/catalog.js`**: the catalog of known faces: up to 24 fingerprints per person, chosen to keep a
   spread of ages, compared one by one. It also decides who is who in a linked picture, and leaves
   unclear ones out. Young children and poor readings count for less, because the model confuses them.

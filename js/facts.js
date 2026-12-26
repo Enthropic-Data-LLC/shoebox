@@ -6,6 +6,7 @@
 // photo-year estimate plus the tree; nothing here changes the matching.
 
 import { relationPathsFrom, relationLabel, formatYear } from './gedcom.js';
+import { chanceIn } from './occasion.js';
 
 const yr = (y) => Math.floor(y);
 const first = (name) => name.split(' ')[0];
@@ -14,13 +15,6 @@ function quantile(grid, q) {
   let acc = 0;
   for (const g of grid) { acc += g.w; if (acc >= q) return g.y; }
   return grid[grid.length - 1].y;
-}
-
-// How much of the photo-year estimate falls in the event's year.
-function chanceInYear(grid, d) {
-  let p = 0;
-  for (const g of grid) if (g.y >= d.min - 0.25 && g.y <= d.max + 0.25) p += g.w;
-  return p;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -44,13 +38,14 @@ export function photoFacts(result, tree, anchors, { dateText = '', placeText = '
   // ----- date -----
   if (year.given && year.sharp) {
     facts.date = { kind: 'given', text: dateText };
-  } else if (year.anchoredBy?.length && grid.length > 1) {
+  } else if ((year.anchoredBy?.length || year.about) && grid.length > 1) {
     const likely = [yr(quantile(grid, 0.25)), yr(quantile(grid, 0.75))];
     const sure = [yr(quantile(grid, 0.05)), yr(quantile(grid, 0.95))];
     const width = sure[1] - sure[0];
     facts.date = {
       kind: 'estimate', likely, sure, conf: level(-width, -8, -20),
-      from: [`the ages of ${year.anchoredBy.join(', ')}`, ...(year.status || []).filter((s) => s.fits).map((s) => s.text),
+      from: [year.about && `when ${year.about.name} ${{ wedding: 'married', funeral: 'died', baby: 'was born' }[year.about.type]}`,
+        year.anchoredBy?.length ? `the ages of ${year.anchoredBy.join(', ')}` : '', ...(year.status || []).filter((s) => s.fits).map((s) => s.text),
         year.given ? 'the date you gave' : ''].filter(Boolean).join(' and ')
         + (year.status || []).filter((s) => !s.fits).map((s) => `. But ${s.text}: check`).join(''),
     };
@@ -111,9 +106,17 @@ export function photoFacts(result, tree, anchors, { dateText = '', placeText = '
       facts.occasionQuestion = words[1];
       facts.occasions = result.occasion.events.filter((e) => e.chance >= 0.02).slice(0, 4).map((e) => ({
         text: `${e.people.map((id) => people.get(id).name).join(' & ')} ${words[0]} ${niceDate(e.date)}`,
-        hint: '', rel: '', chance: e.chance, place: e.place ? e.place.split(',').slice(0, 2).join(',').trim() : '',
+        hint: '', rel: '', chance: e.chance, people: e.people, place: e.place ? e.place.split(',').slice(0, 2).join(',').trim() : '',
       }));
-      if (!who.length) facts.occasionNote = `Confirm one person and the ${result.occasion.type === 'baby' ? 'birth' : result.occasion.type} can be matched to their family's events.`;
+      const about = people.get(result.occasion.about);
+      const kind = { wedding: 'wedding', funeral: 'death', baby: 'birth' }[result.occasion.type];
+      if (about) {
+        facts.occasionQuestion = 'Occasion';
+        if (!result.occasion.events.length) facts.occasionNote = `${about.name}'s tree entry has no date for ${kind === 'wedding' ? 'a wedding' : `a ${kind}`}, so it can't date the photo.`;
+        else if (!facts.occasions.length) facts.occasionNote = `The date you gave doesn't fit ${about.name}'s ${kind}${result.occasion.events.length > 1 ? 's' : ''} in the tree: ${result.occasion.events.map((e) => niceDate(e.date)).join(', ')}.`;
+      } else if (result.occasion.face != null && !facts.occasions.length) {
+        facts.occasionNote = `Face ${result.occasion.face + 1} is matched to people whose ${kind} fits the photo's date. A rough date in the When box helps a lot.`;
+      } else if (!who.length) facts.occasionNote = `Confirm one person and the ${result.occasion.type === 'baby' ? 'birth' : result.occasion.type} can be matched to their family's events.`;
       else if (!facts.occasions.length) facts.occasionNote = `No dated ${result.occasion.type === 'wedding' ? 'weddings' : result.occasion.type === 'funeral' ? 'deaths' : 'births'} in the identified people's close family fit.`;
     }
   } else if (who.length && grid.length) {
@@ -126,7 +129,7 @@ export function photoFacts(result, tree, anchors, { dateText = '', placeText = '
           if (!e.date || e.date.max - e.date.min > 1.01 || !['MARR', 'BIRT', 'DEAT', 'BURI', 'BAPM', 'CHR'].includes(e.tag)) continue;
           // An in-law's birth or christening wasn't a family event yet; their wedding was.
           if (['BIRT', 'BAPM', 'CHR'].includes(e.tag) && path.includes('S')) continue;
-          const chance = chanceInYear(grid, e.date);
+          const chance = chanceIn(grid, e.date);
           if (chance < 0.04) continue;
           const couple = e.tag === 'MARR' && e.spouse ? [pid, e.spouse].sort().join('+') : pid;
           // A death and its burial are one occasion.

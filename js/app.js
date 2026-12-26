@@ -12,6 +12,7 @@ import { ageLine } from './ageorder.js';
 import { hashOf } from './sha256.js';
 import { initCompare, openCompare, namedIn, pictureCount, renderCompare } from './compare.js';
 import { readExif } from './exif.js';
+import { hasDate, ownEvents, yearOf } from './occasion.js';
 import { photoFacts, captionParts } from './facts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,6 +28,7 @@ const state = {
   anchors: new Map(),       // faceIndex -> personId (confirmed)
   excluded: new Map(),      // faceIndex -> Set(personId) ("not them")
   strangers: new Set(),     // faceIndex marked "not in the tree"
+  about: null,              // whose occasion it is: { face: id } | { key, name, life, living }
   selected: null,
   result: null,
   memory: {},              // personKey -> {name, life, faces} (known faces; loaded at start)
@@ -220,7 +222,7 @@ async function loadPhoto(file) {
   const turn = ++opening; // if another picture is chosen meanwhile, this one gives way
   // What was typed for the last picture isn't about this one.
   if (state.hash) for (const id of ['dateText', 'placeText', 'occasion']) { $(id).value = ''; delete $(id).dataset.auto; }
-  setInlaws('');
+  setInlaws(''); setAbout(null);
   state.hash = ''; state.ready = false;
   state.file = file;
   state.photoName = file.name;
@@ -239,7 +241,7 @@ async function loadPhoto(file) {
   const saved = photos.get(hash);
   if (saved) for (const [id, v] of [['dateText', saved.date], ['placeText', saved.place], ['occasion', saved.occasion]]) if (v) { $(id).value = v; delete $(id).dataset.auto; }
 
-  if (saved) setInlaws(saved.inlaws);
+  if (saved) { setInlaws(saved.inlaws); setAbout(saved.about); }
   state.exif = await readExif(file).catch(() => ({}));
   if (turn !== opening) return;
   const notes = [];
@@ -309,7 +311,7 @@ function resolveSaved() {
 function keepPhoto() {
   if (!state.hash || !state.ready || !$('rememberFaces').checked) return;
   savePhoto({ hash: state.hash, name: state.photoName, path: state.path, size: state.size, w: state.img.naturalWidth, h: state.img.naturalHeight,
-    orient: state.exif.orient || 1, date: givenDate(), place: $('placeText').value.trim(), occasion: $('occasion').value, inlaws: inlaws() === 'date' ? '' : inlaws(), caption: $('caption').textContent || photos.get(state.hash)?.caption || '',
+    orient: state.exif.orient || 1, date: givenDate(), place: $('placeText').value.trim(), occasion: $('occasion').value, inlaws: inlaws() === 'date' ? '' : inlaws(), about: state.about, naming: !!state.naming, caption: $('caption').textContent || photos.get(state.hash)?.caption || '',
     faces: state.faces.map((f, i) => ({ ...faceRecord(f), stranger: state.strangers.has(i) })) });
   renderFolder();
 }
@@ -320,7 +322,7 @@ function reopened(hashes) {
   state.faces = p.faces.map(fromRecord);
   state.anchors.clear(); state.strangers.clear(); state.excluded.clear(); state.selected = null;
   $('dateText').value = p.date || ($('dateText').dataset.auto ? $('dateText').value : '');
-  $('placeText').value = p.place; $('occasion').value = p.occasion; setInlaws(p.inlaws);
+  $('placeText').value = p.place; $('occasion').value = p.occasion; setInlaws(p.inlaws); setAbout(p.about);
   resolveSaved();
 }
 
@@ -347,6 +349,7 @@ function update() {
       placeText: $('placeText').value,
       occasion: $('occasion').value,
       inlaws: inlaws(),
+      about: aboutWho(),
       coord: state.exif.lat != null ? { lat: state.exif.lat, lon: state.exif.lon } : null,
       anchors: state.anchors,
       excluded: state.excluded,
@@ -364,9 +367,61 @@ function update() {
   keepPhoto();
 }
 
+// ---------- whose occasion ----------
+
+const ABOUT = { wedding: 'Bride or groom', funeral: 'Whose', baby: 'The baby' };
+let typingAbout = false; // the name box is open
+function setAbout(about) { state.about = about || null; typingAbout = false; $('aboutName').value = ''; }
+// For the matcher: { face: index } or { person: id }, or null if unknown or not in this tree.
+function aboutWho() {
+  if (!state.about) return null;
+  if (state.about.key) { const id = keyToId(state.about.key); return id ? { person: id } : null; }
+  const i = state.faces.findIndex((f) => f.id === state.about.face);
+  return i < 0 ? null : { face: i };
+}
+function aboutText(occasion) {
+  const who = aboutWho();
+  if (!who) return state.about?.key && state.tree ? `${state.about.name} isn't in the loaded tree.` : '';
+  const id = who.person || state.anchors.get(who.face);
+  if (!hasDate(occasion)) return id ? 'Their family is suggested first.' : 'Choose the occasion too, so that its date can help.';
+  if (!id) return occasion === 'funeral' ? '' : `Face ${who.face + 1} is matched to people ${occasion === 'wedding' ? 'who married' : 'born'} around the photo's date.`;
+  const p = state.tree.people.get(id), dates = ownEvents(state.tree.people, id, occasion).map(yearOf);
+  const did = { wedding: 'married', funeral: 'died', baby: 'was born' }[occasion];
+  return dates.length ? `${p.name} ${did} ${dates.join(' and ')}: the photo is dated from that.` : `The tree doesn't say when ${p.name} ${did}.`;
+}
+function renderAbout() {
+  const occasion = $('occasion').value, about = state.about;
+  $('aboutWord').textContent = ABOUT[occasion] || 'About';
+  // The person a funeral is for isn't one of the faces.
+  const faces = occasion === 'funeral' && !about?.face ? [] : state.faces;
+  const options = [['', 'not known'], ...faces.map((f, i) => { const n = faceName(i); return [`face:${f.id}`, `Face ${i + 1}${n?.sure ? ` (${n.text})` : ''}`]; }),
+    ...(about?.key ? [['key', about.name]] : []), ['name', about?.key ? 'Someone else in the tree…' : 'Someone in the tree…']];
+  $('aboutPick').innerHTML = options.map(([v, text]) => `<option value="${esc(v)}">${esc(text)}</option>`).join('');
+  $('aboutPick').value = typingAbout ? 'name' : about?.key ? 'key' : about?.face ? `face:${about.face}` : '';
+  if ($('aboutPick').selectedIndex < 0) $('aboutPick').value = '';
+  $('aboutNameRow').hidden = !typingAbout;
+  $('aboutNote').textContent = typingAbout ? '' : aboutText(occasion);
+}
+$('aboutPick').addEventListener('change', (e) => {
+  const v = e.target.value;
+  if (v === 'name') { typingAbout = true; renderAbout(); $('aboutName').focus(); return; }
+  if (v !== 'key') setAbout(v.startsWith('face:') ? { face: v.slice(5) } : null);
+  typingAbout = false;
+  update();
+});
+$('aboutName').addEventListener('change', (e) => {
+  const p = pickedPerson(e.target.value);
+  e.target.setCustomValidity(p || !e.target.value.trim() ? '' : 'Pick someone from the list, or type their full ID number');
+  if (!p) { e.target.reportValidity(); return; }
+  setAbout(whoIs(p.key));
+  update();
+});
+$('aboutName').addEventListener('input', (e) => e.target.setCustomValidity(''));
+
 // ---------- rendering ----------
 
 function render() {
+  renderAbout();
   renderOverlay();
   renderCards();
   renderBanner();
@@ -580,12 +635,18 @@ function renderCaption() {
   });
   let text = `Left to right: ${names.join(', ')}.`;
   const occ = $('occasion').value;
+  let top = null;
   if (occ && occ !== 'other') {
-    const top = state.facts?.occasions?.[0];
-    text += top && top.chance >= 0.4 ? ` Probably the ${occ === 'wedding' ? 'wedding' : occ === 'funeral' ? 'funeral' : 'birth'}: ${top.text}.` : ` A ${occ === 'baby' ? 'new baby' : occ}.`;
+    top = state.facts?.occasions?.[0];
+    const about = state.result?.occasion?.about, p = about && state.tree.people.get(about);
+    if (p) text += ` ${{ wedding: 'The wedding', funeral: 'The funeral', baby: 'New baby:' }[occ]}${occ === 'baby' ? ` ${p.name}` : ` of ${(top?.people || [about]).map((id) => state.tree.people.get(id).name).join(' and ')}`}.`;
+    else text += top && top.chance >= 0.4 ? ` Probably the ${occ === 'wedding' ? 'wedding' : occ === 'funeral' ? 'funeral' : 'birth'}: ${top.text}.` : ` A ${occ === 'baby' ? 'new baby' : occ}.`;
   }
   for (const part of state.facts ? captionParts(state.facts, $('dateText').value, $('placeText').value) : []) text += ` ${part}.`;
   c.textContent = text;
+  // Whether it names anyone who may be living: such a caption stays out of the .xmp files.
+  const named = [...state.faces.map((f, i) => state.anchors.get(i) || state.result?.results[i]?.bestGuess?.person.id), ...(top?.people || []), state.result?.occasion?.about];
+  state.naming = named.some((id) => id && state.tree?.people.has(id) && mayBeLiving(state.tree.people.get(id)));
 }
 
 // ---------- events ----------
@@ -649,6 +710,7 @@ function confirm(i, pid) {
 function removeFace(i) {
   forget(state.faces[i]);
   dropWaiting((p) => p.pic === state.hash && p.faceId === state.faces[i].id);
+  if (state.about?.face === state.faces[i].id) setAbout(null);
   const remap = (m) => new Map([...m].filter(([k]) => k !== i).map(([k, v]) => [k > i ? k - 1 : k, v]));
   state.faces.splice(i, 1);
   state.anchors = remap(state.anchors);
@@ -858,6 +920,7 @@ $('forgetBtn').addEventListener('click', () => {
   forgetLearning();
   forgetAlbum();
   for (const f of state.faces) { f.who = null; f.no = []; }
+  setAbout(null);
   state.anchors.clear(); state.excluded.clear(); state.strangers.clear();
   state.hash = ''; // the open picture isn't saved again unless it's opened again
   for (const f of state.faces) delete f.rememberedAs;
