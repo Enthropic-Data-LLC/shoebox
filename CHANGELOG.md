@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Finding someone by name.** The name boxes have their own list, which stays open and narrows as you type any part
+  of a name, and works the same in every browser and with trees of tens of thousands of people.
 - **Whose occasion it is.** Next to *Occasion*, pick the bride's (or groom's, or baby's) face, even without knowing
   her name, or someone in the tree. A face is matched to people who married around the photo's date; a named
   person's own wedding, birth or death dates the photo, and their family is suggested first.

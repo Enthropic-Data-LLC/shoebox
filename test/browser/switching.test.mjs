@@ -121,3 +121,23 @@ test('the name box: a list that stays open, narrows as you type, and names the f
   assert.match(await title(), /^Face 1/, 'leaving the box half typed picks nobody');
   assert.deepEqual(errors, []);
 });
+
+test('the name box in a tree of 35,000, and inside a dialog', async (t) => {
+  const { page, errors } = await start(t);
+  let ged = '0 HEAD\n';
+  for (let i = 0; i < 35000; i++) ged += `0 @I${i}@ INDI\n1 NAME Ada N${i} /Test/\n1 BIRT\n2 DATE ${1850 + i % 100}\n${i < 3 ? `1 OBJE\n2 FILE https://pics.example/${i}.jpg\n` : ''}`;
+  await page.setInputFiles('#gedFile', { name: 'big.ged', mimeType: 'text/plain', buffer: Buffer.from(`${ged}0 TRLR\n`) });
+  await page.waitForFunction(() => window.kinlens.state.tree?.people.size === 35000);
+  await page.click('#knownBtn');
+  const box = page.locator('#learnFrom'), menu = page.locator('#peopleMenu'), rows = menu.locator('[role=option]');
+  await box.click(); await box.pressSequentially('n1234'); await rows.first().click(); // a click lands only if the dialog doesn't cover the list
+  assert.match(await box.inputValue(), /N1234 Test/);
+  // Looking up the chosen person again for every comparison froze the page here.
+  const ms = await page.evaluate(() => { const i = document.getElementById('learnFrom'); i.blur(); const at = performance.now(); i.focus(); return performance.now() - at; });
+  assert.ok(ms < 3000, `opening the list took ${Math.round(ms)} ms`);
+  assert.match(await rows.first().innerText(), /N1234 Test/, 'whoever is chosen comes first');
+  await box.press('Escape');
+  assert.ok(await menu.isHidden());
+  assert.ok(await page.evaluate(() => document.getElementById('knownDialog').open), 'Esc closes the list, not the dialog');
+  assert.deepEqual(errors, []);
+});
