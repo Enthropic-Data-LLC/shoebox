@@ -269,3 +269,9 @@ button.cbox:hover, button.cbox:focus-visible { background: rgba(255,211,77,.3); 
 @media (prefers-color-scheme: dark) { .drop { border-color: #5a4a38; } .stage { border-color: #3a3027; } }
 .credit { margin-left: auto; color: var(--muted); font-size: 12px; }
 .credit a { color: inherit; }
+
+.peoplemenu { position: fixed; z-index: 50; overflow-y: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--accent); border-radius: 8px;
+  box-shadow: 0 8px 28px rgb(50 30 10 / .28); font-size: 14px; line-height: 1.35; }
+.peoplemenu [role=option] { padding: 9px 12px; cursor: pointer; border-bottom: 1px solid var(--line); }
+.peoplemenu [role=option]:hover, .peoplemenu [aria-selected=true] { background: var(--accent-soft); }
+.peoplemenu p { margin: 0; padding: 9px 12px; color: var(--muted); }

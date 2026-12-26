@@ -87,3 +87,37 @@ test('whose wedding: a face or a name, kept with the picture', async (t) => {
   assert.equal(await about(), null);
   assert.deepEqual(errors, []);
 });
+
+test('the name box: a list that stays open, narrows as you type, and names the face', async (t) => {
+  const { page, errors } = await start(t);
+  await page.setInputFiles('#gedFile', { name: 'sample.ged', mimeType: 'text/plain', buffer: Buffer.from(sample) });
+  await page.waitForSelector('#card-0 .cand');
+  const box = page.locator('#card-0 [data-act=pick]'), title = () => page.locator('#card-0 .title').innerText();
+  const rows = page.locator('#peopleMenu [role=option]'), menu = page.locator('#peopleMenu');
+  const undo = () => page.locator('#card-0 button', { hasText: 'Undo' }).click();
+  await box.click();
+  assert.equal(await rows.count(), 14, 'everyone, before anything is typed');
+  await box.pressSequentially('hollis');
+  const hollis = await rows.count();
+  assert.ok(hollis > 3 && hollis < 14);
+  await box.press('Enter');
+  assert.ok(await menu.isVisible(), 'several people fit: the list stays');
+  assert.match(await title(), /^Face 1/);
+  await rows.filter({ hasText: 'Frank' }).click(); // with the mouse
+  assert.match(await title(), /Frank Hollis/);
+  assert.ok(await menu.isHidden());
+  await undo();
+  await box.click(); await box.pressSequentially('hollis'); await box.press('ArrowDown'); await box.press('Enter'); // with the keys
+  assert.match(await title(), /Arthur Hollis/);
+  await undo();
+  await box.click(); await box.pressSequentially('hol fra'); await box.press('Enter'); // only one fits
+  assert.match(await title(), /Frank Hollis/);
+  await undo();
+  await box.click(); await box.pressSequentially('zzz');
+  assert.match(await menu.innerText(), /Nobody in the tree/);
+  await box.press('Escape');
+  assert.ok(await menu.isHidden());
+  await box.fill('fra'); await box.press('Tab');
+  assert.match(await title(), /^Face 1/, 'leaving the box half typed picks nobody');
+  assert.deepEqual(errors, []);
+});
