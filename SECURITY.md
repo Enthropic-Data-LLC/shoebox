@@ -17,7 +17,9 @@ Things we especially want to hear about:
   FamilySearch;
 - a tree file making the local server reach this computer, the home network or anything but a public
   website's pictures (`portraits.py`);
-- a crafted GEDCOM file, photo or `shoebox-catalog.json` running script in the page;
+- the server handing out anything but the page's own files (`FILES` and `FOLDERS` in `serve.py`);
+- a crafted GEDCOM file, photo or `shoebox-catalog.json` running script in the page, or getting
+  past the page's Content-Security-Policy;
 - Shoebox changing a picture, or a file in a pictures folder that it didn't make;
 - the page sending photos, trees or face data anywhere.
 
@@ -27,6 +29,8 @@ Only the latest release on `main` gets fixes.
 
 ## Running it safely
 
-- Keep the published port on `127.0.0.1` (as `shoebox.sh` does). Don't expose Shoebox on a network.
-  `SHOEBOX_HOSTS` exists for unusual local setups, not for sharing it.
+- Keep the published port on `127.0.0.1` (as `shoebox.sh` does). Don't expose Shoebox on the internet:
+  it has no login of its own.
+- To use it from another computer at home, put a web server such as Caddy in front of it, with HTTPS and a
+  password, and set `SHOEBOX_HOSTS` to the name you open it by. Keep Shoebox's own port on `127.0.0.1`.
 - Log out of FamilySearch when you've finished downloading.

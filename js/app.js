@@ -523,7 +523,7 @@ function renderCards() {
       return `<li class="cand pickable${res.bestGuess === c ? ' best' : ''}" title="Click to see the pictures they were named in">
         <div class="bar" style="width:${(c.prob / maxP) * 100}%"></div>
         <div class="row">
-          ${ref ? `<img class="ref" src="${esc(ref)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+          ${ref ? `<img class="ref" src="${esc(ref)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
           <div><button type="button" class="nm" data-act="compare" data-i="${i}" data-p="${esc(c.person.id)}">${esc(c.person.name)}</button> <span class="ls">${esc(bornText(c.person))} · ${esc(idText(c.person))}</span>
           <div class="why">${why}</div>
           ${seen.length ? `<div class="seen">${seen.filter((x) => x.thumb).slice(0, 4).map((x) => `<img src="${esc(x.thumb)}" alt="">`).join('')}<span class="ls">named in ${seen.length} other ${seen.length === 1 ? 'picture' : 'pictures'}</span></div>`
@@ -650,6 +650,9 @@ function renderCaption() {
 }
 
 // ---------- events ----------
+
+// A portrait that can't be loaded just goes away.
+$('cards').addEventListener('error', (e) => { if (e.target.matches?.('img.ref')) e.target.remove(); }, true);
 
 function select(i, scroll) {
   state.selected = i;
@@ -989,7 +992,7 @@ async function restoreTree() {
   saveMemory();
   refreshPrints().catch((e) => console.warn(e));
 }
-restoreTree();
+const ready = restoreTree();
 initFamilySearch({
   getTree: () => (state.tree ? { text: state.gedText, name: state.gedName, count: state.tree.people.size } : null),
   loadTree: (text, name) => loadTree(text, name),
@@ -997,4 +1000,4 @@ initFamilySearch({
 loadModels().catch((e) => console.warn('model preload failed', e)); // start loading while the user picks files
 
 // For testing from the console / automation.
-window.kinlens = { state, loadTree, loadPhoto, update };
+window.kinlens = { state, loadTree, loadPhoto, update, ready };

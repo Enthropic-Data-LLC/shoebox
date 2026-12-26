@@ -33,11 +33,15 @@ export async function visit(t, { api } = {}) {
   t.after(() => context.close());
   const outside = [], errors = [];
   await context.route((url) => url.origin !== origin && /^(https?|wss?):$/.test(url.protocol), (r) => { outside.push(r.request().url()); return r.abort(); });
+  // The server gives out only the page's own files, so the test pictures come from here.
+  await context.route(`${origin}/test/fixtures/*`, (r) => r.fulfill({ path: root + new URL(r.request().url()).pathname.slice(1) }));
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (/Content Security Policy/.test(m.text())) errors.push(m.text()); });
   page.on('dialog', (d) => d.accept());
   if (api) await page.route('**/api/**', api);
   await page.goto(origin);
   await page.waitForFunction(() => window.kinlens && document.getElementById('knownBtn').textContent);
+  await page.evaluate(() => window.kinlens.ready); // starting ends with a save, which would undo what a test puts in the browser
   return { page, outside, errors };
 }

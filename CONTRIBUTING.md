@@ -17,9 +17,13 @@ pull requests or tests.
 
 ```sh
 npm ci                              # face-model packages
-pip install -r requirements.txt     # optional, for FamilySearch downloads
+python3 -m venv .venv               # optional, for FamilySearch downloads and their tests
+. .venv/bin/activate
+pip install -r requirements.txt
 python3 serve.py 8644               # http://localhost:8644/
 npm test                            # must pass before a pull request
+npm run lint                        # so must this
+pipx run ruff check                 # and this, for Python
 npx playwright install chromium     # once, for the browser tests
 npm run test:browser                # if you changed the page; also runs on every pull request
 ```

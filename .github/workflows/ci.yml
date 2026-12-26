@@ -24,6 +24,17 @@ jobs:
       - name: Tests
         run: npm test
 
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run lint
+      - run: pipx run ruff==0.17.8 check
+
   # Reading faces is slow without a graphics card, so each file gets a machine to itself.
   browser:
     runs-on: ubuntu-latest
@@ -59,3 +70,4 @@ jobs:
           curl -fsI localhost:8642/node_modules/@vladmandic/human/dist/human.esm.js
           curl -fsI localhost:8642/node_modules/@vladmandic/face-api/model/age_gender_model.bin
           test "$(podman exec shoebox id -u)" = 10001
+          podman exec shoebox python -c "import fsjobs; assert fsjobs.AVAILABLE"

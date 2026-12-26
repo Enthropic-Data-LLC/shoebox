@@ -102,15 +102,14 @@ def families(ged):
     out = {}
     for rec in re.split(r"(?m)^(?=0 )", ged):
         if re.match(r"0 @\w+@ FAM", rec):
-            get = lambda tag: [ids.get(x) for x in re.findall(rf"(?m)^1 {tag} (\S+)", rec)]
-            out[((get("HUSB") or [None])[0], (get("WIFE") or [None])[0])] = set(get("CHIL"))
+            husb, wife, kids = ([ids.get(x) for x in re.findall(rf"(?m)^1 {tag} (\S+)", rec)] for tag in ("HUSB", "WIFE", "CHIL"))
+            out[((husb or [None])[0], (wife or [None])[0])] = set(kids)
     return out
 
 
 def details(ged):
     """{FamilySearch ID or couple: every event, name and note, in order} with notes spelled out, so
     a lost or repeated one shows up whatever numbers the file uses."""
-    ids = dict(re.findall(r"(?ms)^0 (@I\d+@) INDI$.*?^1 _FSFTID (\S+)", ged))
     notes = dict(re.findall(r"(?ms)^0 (@N\d+@) NOTE (.*?)(?=^0 )", ged))
     out = {}
     for rec in re.split(r"(?m)^(?=0 )", ged):
@@ -386,6 +385,41 @@ class LoginTest(unittest.TestCase):
                 res, _, out = self.attempt(**kw)
                 self.assertIsInstance(res, fsjobs.LoginFailed)
                 self.assertNotIn(PASSWORD, str(res) + out)
+                self.assertEqual(fsjobs._sessions, {})
+
+    def refuse(self, answer):
+        """Log in when every request gets `answer` (a status, or an error to raise). Returns (error, requests, sleeps)."""
+        import requests
+        gs, sent, slept = fsjobs._gs, [], []
+
+        def send(s, method, url, **kw):
+            sent.append(kw.get("timeout"))
+            if isinstance(answer, Exception):
+                raise answer
+            s.cookies.set("XSRF-TOKEN", "x")
+            r = requests.Response()
+            r.status_code, r.url = (200 if method == "GET" else answer), url
+            return r
+        clock = types.SimpleNamespace(sleep=slept.append, time=time.time, strftime=time.strftime)
+        with mock.patch.object(requests.Session, "request", send), mock.patch.object(gs, "time", clock):
+            try:
+                fsjobs.login("someone", PASSWORD)
+            except (fsjobs.LoginFailed, fsjobs.Unavailable) as e:
+                return e, sent, slept
+        self.fail("the login was accepted")
+
+    def test_a_failed_login_says_why_at_once(self):
+        import requests
+        for answer, kind, words in ((requests.exceptions.ConnectionError(), fsjobs.Unavailable, "couldn't be reached"),
+                                    (requests.exceptions.ReadTimeout(), fsjobs.Unavailable, "couldn't be reached"),
+                                    (503, fsjobs.Unavailable, "isn't working"), (401, fsjobs.LoginFailed, "Check the username")):
+            with self.subTest(answer):
+                e, sent, slept = self.refuse(answer)
+                self.assertIsInstance(e, kind)
+                self.assertIn(words, str(e))
+                self.assertLessEqual(len(sent), 2, "a password must not be tried again and again")
+                self.assertEqual(slept, [])
+                self.assertTrue(all(sent), "every request needs a time limit")
                 self.assertEqual(fsjobs._sessions, {})
 
 

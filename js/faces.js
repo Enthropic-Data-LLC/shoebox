@@ -282,7 +282,7 @@ export const detectFaces = exclusive(async (img, onProgress = () => {}, { thorou
     const agreed = c.best.score >= 0.5 && c.agree >= 3;
     let f = await readFace(img, src, scale, c.best.box, 'auto', grainy);
     if (agreed && (!f || f.verify < VERIFY)) f = (await readFace(img, src, scale, c.best.box, 'auto', grainy, true)) || f;
-    if (!f && agreed) f = await roughFace(img, src, scale, c.best.box, c.best.score, grainy);
+    if (!f && agreed) f = await roughFace(img, src, scale, c.best.box, c.best.score);
     _debug.last.read.push(f ? { verify: +f.verify.toFixed(2), reads: f.reads, age: f.age && Math.round(f.age) } : null);
     if (!f || (f.verify < VERIFY && !agreed)) continue;
     if (f.verify < VERIFY) { f.quality = Math.max(0.15, f.quality * 0.6); f.qualityInfo.q = f.quality; }
@@ -339,7 +339,7 @@ const ageBlurFor = (grain) => (grain < GRAINY ? 0 : Math.min(0.045, grain / 380)
 let currentGrain = 0; // grain of the photo being read, set by detectFaces / analyzeBox
 
 // Age and gender from face-api, averaged over several framings, each also mirrored.
-async function readAgeGender(src, box, grainy) {
+async function readAgeGender(src, box) {
   if (!faceapi) return null;
   const ages = [], males = [];
   const blurFrac = ageBlurFor(currentGrain);
@@ -393,7 +393,7 @@ async function readFace(img, src, scale, box, source, grainy = true, loose = fal
   if (!reads.length) return null;
   const topRead = reads.slice().sort((a, b) => b.score - a.score)[0];
   const settled = topRead.score >= VERIFY ? topRead.b : box;
-  const fa = await readAgeGender(src, settled, grainy);
+  const fa = await readAgeGender(src, settled);
   let wSum = 0, ageSum = 0, maleSum = 0, gW = 0;
   for (const h of reads) {
     const wt = Math.max(h.score, 0.05);
@@ -433,9 +433,9 @@ async function readFace(img, src, scale, box, source, grainy = true, loose = fal
 }
 
 // A face we're sure is there but the main model couldn't read: try the age model alone.
-async function roughFace(img, src, scale, workBox, score, grainy) {
+async function roughFace(img, src, scale, workBox, score) {
   const f = unreadFace(img, workBox.map((v) => v / scale), score);
-  const fa = await readAgeGender(src, workBox, grainy);
+  const fa = await readAgeGender(src, workBox);
   if (fa) {
     Object.assign(f, { age: fa.age, ageSpread: fa.spread, ageModel: 'face-api',
       gender: fa.pMale >= 0.5 ? 'male' : 'female', genderScore: Math.max(fa.pMale, 1 - fa.pMale),
@@ -463,7 +463,7 @@ export const analyzeBox = exclusive(async (img, box) => {
   const grainy = currentGrain >= GRAINY;
   const face = (await readFace(img, src, scale, workBox, 'manual', grainy)) || (await readFace(img, src, scale, workBox, 'manual', grainy, true));
   if (face) { face.box = box.slice(); return face; }
-  const rough = await roughFace(img, src, scale, workBox, 0.3, grainy);
+  const rough = await roughFace(img, src, scale, workBox, 0.3);
   rough.source = 'manual';
   if (rough.age == null) rough.note = 'no face found in box — set age and gender by hand';
   return rough;

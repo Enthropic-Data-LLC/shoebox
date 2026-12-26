@@ -43,6 +43,7 @@ FSID = re.compile(r"^[0-9A-Z]{4}-[0-9A-Z]{3,4}$")
 SESSION_IDLE = 2 * 3600   # seconds before an unused login is dropped
 JOB_KEEP = 3600           # seconds a finished job's result is kept
 RATE = 4                  # requests per second: under FamilySearch's throttle in practice
+LOGIN_WAIT = 20           # seconds to wait for each answer while logging in
 RETRY_WAIT = 15           # seconds to wait after FamilySearch says "too many requests"
 
 _lock = threading.Lock()
@@ -56,6 +57,14 @@ class Cancelled(Exception):
 
 class LoginFailed(Exception):
     pass
+
+
+class Unavailable(Exception):
+    """FamilySearch couldn't be reached or isn't working, so the login wasn't refused."""
+
+
+REFUSED = ("FamilySearch didn't accept that login. Check the username and password; "
+           "if they're right, log in once at familysearch.org (it sometimes wants that) and try again.")
 
 
 class Job:
@@ -119,9 +128,31 @@ if AVAILABLE:
             self.job = None  # set before Session.__init__, which logs in (and logs)
             super().__init__(username, password, timeout=RETRY_WAIT, rate_limit=RATE)
 
+        def request(self, method, url, **kw):
+            self.status = None
+            kw["timeout"] = kw.get("timeout") or LOGIN_WAIT  # logging in sets none: it could wait for ever
+            r = super().request(method, url, **kw)
+            self.status = r.status_code
+            return r
+
         def write_log(self, text):
             if self.job:
                 self.job.note(text)
+            else:
+                self.login_note(text)
+
+        def login_note(self, text):
+            """Someone is waiting at the login form. getmyancestors would try five times, 15 seconds
+            apart, sending a wrong password again each time: stop at the first failure and say why."""
+            status = getattr(self, "status", None)
+            if text in ("Connection aborted", "Read timed out"):
+                raise Unavailable("FamilySearch couldn't be reached. Check the internet connection, or try again later")
+            if text == "HTTPError" and (status == 429 or (status or 0) >= 500):
+                raise Unavailable("FamilySearch isn't working properly just now. Try again later")
+            if text in ("KeyError", "ValueError"):
+                raise Unavailable("FamilySearch's login page didn't answer as expected. Try again later")
+            if text in ("HTTPError", "Invalid auth request") or '"error"' in text:
+                raise LoginFailed(REFUSED)
 
 
 def _prune():
@@ -155,9 +186,7 @@ def login(username, password):
     except SystemExit:  # getmyancestors exits when FamilySearch wants a browser login
         fs = None
     if not fs or not fs.logged or not fs.fid:
-        raise LoginFailed(
-            "FamilySearch didn't accept that login. Check the username and password; "
-            "if they're right, log in once at familysearch.org (it sometimes wants that) and try again.")
+        raise LoginFailed(REFUSED)
     token = secrets.token_urlsafe(24)
     with _lock:
         _prune()

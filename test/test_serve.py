@@ -5,6 +5,7 @@
 import http.client
 import json
 import os
+import socket
 import sys
 import tempfile
 import subprocess
@@ -17,6 +18,19 @@ from http.server import ThreadingHTTPServer
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import fsjobs  # noqa: E402
 import serve  # noqa: E402
+
+
+class StartTest(unittest.TestCase):
+    def test_a_start_that_cannot_work_says_why(self):
+        with socket.create_server(("127.0.0.1", 0)) as busy:
+            port = str(busy.getsockname()[1])
+            for args, words in (([port], "Can't use port " + port), (["banana"], "isn't a port number"), (["70000"], "isn't a port number"),
+                                (["--host"], "needs an address")):
+                env = {k: v for k, v in os.environ.items() if k != "PORT"}
+                r = subprocess.run([sys.executable, serve.__file__, *args], env=env, capture_output=True, text=True, timeout=20)
+                self.assertEqual(r.returncode, 1, args)
+                self.assertIn(words, r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
 
 
 class ServerTest(unittest.TestCase):
@@ -57,6 +71,26 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 403)
         status, _ = self.request("GET", "/", headers={"Host": "evil.example"})
         self.assertEqual(status, 403)
+
+    def test_only_the_page_is_served(self):
+        for path in ("/", "/index.html", "/js/app.js", "/css/app.css", "/img/logo.svg"):
+            self.assertEqual(self.request("GET", path)[0], 200, path)
+        for path in ("/.git/config", "/js/", "/js", "/test/", "/test/fixtures/sample.ged", "/serve.py", "/package.json", "/js/../serve.py",
+                     "/js/%2e%2e/serve.py", "/js/..%2fserve.py", "/js//../../serve.py", "/node_modules/", "/../../etc/passwd"):
+            for method in ("GET", "HEAD"):
+                self.assertEqual(self.request(method, path)[0], 404, f"{method} {path}")
+        self.assertEqual(self.request("HEAD", "/", headers={"Host": "evil.example"})[0], 403)
+
+    def test_the_page_may_not_run_other_code(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("GET", "/", headers={"Host": "localhost"})
+        r = conn.getresponse()
+        page, csp = r.read().decode(), r.getheader("Content-Security-Policy")
+        conn.close()
+        scripts = csp.split("script-src")[1].split(";")[0]
+        self.assertNotIn("unsafe-inline", scripts)
+        self.assertNotIn("'unsafe-eval'", scripts)
+        self.assertNotRegex(page, r"<script(?![^>]*src=)|\son[a-z]+=")
 
     def test_other_sites_refused(self):
         status, _ = self.request("POST", "/api/fs/login", {"username": "a", "password": "b"},

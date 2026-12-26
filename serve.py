@@ -25,12 +25,31 @@ HOSTS = {"localhost", "127.0.0.1", "[::1]"} | {
     h.strip().lower() for h in os.environ.get("SHOEBOX_HOSTS", "").split(",") if h.strip()}
 
 
+# What the page may load. Trees, catalogs and photos come from anywhere: if one ever got past the
+# page's own checks, this still stops it running code or sending anything out. Pictures from other
+# sites are allowed because the user can turn on portraits the tree links to.
+CSP = "; ".join((
+    "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https: http:", "connect-src 'self' data: blob:", "worker-src 'self' blob:",
+    "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"))
+
+# The only files served. This folder can also hold trees, photos and .git, which are nobody's business.
+FILES = {"index.html"}
+FOLDERS = ("css/", "js/", "img/", "models/", "node_modules/@vladmandic/human/dist/", "node_modules/@vladmandic/human/models/",
+           "node_modules/@vladmandic/face-api/dist/", "node_modules/@vladmandic/face-api/model/", "node_modules/onnxruntime-web/dist/")
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
 
+    server_version, sys_version = "Shoebox", ""
+
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         super().end_headers()
 
     def log_message(self, fmt, *args):  # quiet: no per-file lines, never request bodies
@@ -84,9 +103,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/api/"):
             return self._api("GET")
-        if not self._host_ok():
-            return self._send(403, {"error": "Unknown host"})
         super().do_GET()
+
+    def send_head(self):  # every file, for GET and HEAD
+        if not self._host_ok():
+            self.send_error(403, "Unknown host")
+            return None
+        path = os.path.relpath(self.translate_path(self.path), ROOT).replace(os.sep, "/")
+        if path == ".":
+            path = "index.html"
+        hidden = any(part.startswith(".") for part in path.split("/"))
+        if hidden or not (path in FILES or path.startswith(FOLDERS)) or not os.path.isfile(os.path.join(ROOT, path)):
+            self.send_error(404, "No such file")
+            return None
+        return super().send_head()
 
     def do_POST(self):
         self._api("POST")
@@ -128,6 +158,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._send(404, {"error": "No such API"})
         except fsjobs.LoginFailed as e:
             return self._send(401, {"error": str(e)})
+        except fsjobs.Unavailable as e:
+            return self._send(503, {"error": str(e)})
         except KeyError:
             return self._send(404, {"error": "That download is gone (finished over an hour ago?)"})
         except ValueError as e:
@@ -139,15 +171,22 @@ def main():
     host = "127.0.0.1"
     if "--host" in args:
         i = args.index("--host")
-        host = args[i + 1]
+        host = args[i + 1] if len(args) > i + 1 else sys.exit("--host needs an address, such as 127.0.0.1")
         del args[i:i + 2]
-    port = int(os.environ.get("PORT", args[0] if args else 8642))
+    port = os.environ.get("PORT", args[0] if args else "8642")
+    if not port.isdigit() or not 0 < int(port) < 65536:
+        sys.exit(f"{port} isn't a port number: use one from 1 to 65535")
+    port = int(port)
+    try:
+        server = http.server.ThreadingHTTPServer((host, port), Handler)
+    except OSError as e:
+        sys.exit(f"Can't use port {port}: {e.strerror}. Is Shoebox already running? For another port: python3 serve.py 9000")
     print(f"Shoebox: http://localhost:{port}/  (FamilySearch downloads: "
           f"{'on' if fsjobs.AVAILABLE else 'off, getmyancestors not installed'})", flush=True)
     # As a container's main process, Python ignores SIGTERM unless told otherwise: stop promptly.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     fsjobs.start_pruner()
-    http.server.ThreadingHTTPServer((host, port), Handler).serve_forever()
+    server.serve_forever()
 
 
 if __name__ == "__main__":

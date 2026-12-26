@@ -1,6 +1,7 @@
 # Keep family photos, trees, local packages and tooling out of the build context.
 .git/
 node_modules/
+.venv/
 test/
 tools/*
 !tools/get-models.mjs

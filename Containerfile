@@ -14,7 +14,9 @@ RUN node tools/get-models.mjs
 # Stage 2: a small Python server.
 FROM docker.io/library/python:3.13-slim
 COPY requirements.txt /tmp/requirements.txt
+# getmyancestors asks for a requests with known holes, and for diskcache, which only its own window uses.
 RUN pip install --no-cache-dir -r /tmp/requirements.txt \
+ && pip install --no-cache-dir --no-deps requests==2.34.2 && pip uninstall -y diskcache \
  && useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin shoebox
 
 WORKDIR /app

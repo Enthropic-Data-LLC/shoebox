@@ -85,7 +85,7 @@ export function formatYear(d) {
 function parseLines(text) {
   const root = { children: [] };
   const stack = [root];
-  const lines = text.replace(/^﻿/, '').split(/\r\n|\r|\n/);
+  const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/);
   for (const raw of lines) {
     const line = raw.replace(/^\s+/, '');
     if (!line) continue;
@@ -374,7 +374,6 @@ export function relationPath(people, a, b, maxDepth = 8) {
 
 // One BFS from a: Map(personId -> path) for everyone within maxDepth steps.
 export function relationPathsFrom(people, a, maxDepth = 6) {
-  const prev = new Map([[a, null]]);
   const paths = new Map([[a, []]]);
   let frontier = [a];
   for (let depth = 0; depth < maxDepth && frontier.length; depth++) {

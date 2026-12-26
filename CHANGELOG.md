@@ -6,6 +6,11 @@
   her name, or someone in the tree. A face is matched to people who married around the photo's date; a named
   person's own wedding, birth or death dates the photo, and their family is suggested first.
 - **Weddings, births and deaths in every month count.** Those in autumn and winter were often ignored when dating a photo.
+- **A failed FamilySearch login says why at once.** It could take over a minute, sent a wrong password five times,
+  and blamed the password even when FamilySearch couldn't be reached.
+- **Safer page.** The browser is told to run only Shoebox's own code, and the server hands out only the page's
+  files, not everything in its folder. The container uses a `requests` without known holes.
+- **Clear messages when it can't start**, such as when the port is already in use.
 - **Captions that name someone who may be living** no longer reach the .xmp files when they're only a guess or the
   couple at a wedding, unless you chose to name living people there.
 - **Closing the face popup** is easier: Close is a button that stays in view, Cancel sits under the face, and a

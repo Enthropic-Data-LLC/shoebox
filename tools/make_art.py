@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Enthropic Data LLC
 """Draw Shoebox's logo and mock old photos (SVG). Run: python3 tools/make_art.py img"""
-import sys, os
+import sys
+import os
 out = sys.argv[1]
 
 LIGHT, MID, DARK, INK = "#eadcc0", "#b4916a", "#6f5339", "#3e2c1d"

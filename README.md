@@ -83,8 +83,15 @@ Needs Node.js 20+ (only to fetch the face models) and Python 3.10+.
 
 ```sh
 npm ci                              # face-model packages
-pip install -r requirements.txt     # optional: only for FamilySearch downloads
 python3 serve.py                    # http://localhost:8642/
+```
+
+For FamilySearch downloads too (on Debian and Ubuntu, `sudo apt install python3-venv` first):
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python serve.py
 ```
 
 Without getmyancestors installed the app works normally and simply hides the FamilySearch button.
@@ -244,6 +251,7 @@ No build step: the page loads the ES modules directly.
 
 ```sh
 npm test                        # parser, matcher, server and simulated FamilySearch tests
+npm run lint                    # code checks
 npx playwright install chromium # once, for the browser tests
 npm run test:browser            # privacy and face tests in a real browser (a minute or more)
 python3 serve.py 8644           # a second copy on another port, with its own browser storage

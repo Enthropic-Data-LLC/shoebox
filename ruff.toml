@@ -1,0 +1,9 @@
+line-length = 140
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "S"]
+
+[lint.per-file-ignores]
+"test/*" = ["S"]  # tests use asserts, made-up passwords and programs on purpose
+"tools/make_art.py" = ["E501"]  # drawings
