@@ -13,6 +13,8 @@ Match the faces in a photo to the people in your family tree, in your browser.</
 <p align="center"><strong><a href="https://shoebox.enthropicdata.com">Try it online: shoebox.enthropicdata.com</a></strong><br>
 Free during the beta, with no account. It includes a made-up family to try.</p>
 
+<p align="center"><a href="https://youtu.be/jCCWPOq0q4o">Watch the one-minute video</a> (made-up family, AI-generated photo, computer voice, real app)</p>
+
 ![Shoebox with a sample tree loaded](docs/screenshot.png)
 
 Most families have a shoebox of prints with nothing written on the back. Shoebox finds the faces
