@@ -24,8 +24,13 @@ jobs:
       - name: Tests
         run: npm test
 
+  # Reading faces is slow without a graphics card, so each file gets a machine to itself.
   browser:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [faces, folder, learn, privacy]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -37,8 +42,8 @@ jobs:
           python-version: "3.13"
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps --only-shell chromium
-      - name: Privacy and face tests
-        run: npm run test:browser
+      - name: Browser tests
+        run: node --test --test-timeout=600000 test/browser/${{ matrix.file }}.test.mjs
 
   container:
     runs-on: ubuntu-latest
