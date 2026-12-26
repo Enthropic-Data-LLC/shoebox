@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Closing the face popup** is easier: Close is a button that stays in view, Cancel sits under the face, and a
+  click outside the popup closes it. None of them decides anything about the face.
+- **Faces no longer end up in the wrong picture** when another one is opened while *Look harder* or *Mark a face*
+  is still reading. Opening many pictures in a row also uses less memory.
 - **Relative ages use birth dates** for the people identified. Before, a mother could be listed as younger
   than her son because of how the faces looked. Other faces are now placed around the known ones.
 - **Married-in family.** Once someone in the photo is confirmed, their in-laws are suggested only from

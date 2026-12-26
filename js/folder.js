@@ -5,7 +5,7 @@
 // programs can read). Picture files are only ever read. Files made by other programs are left alone.
 
 import { detectFaces, faceThumb, loadModels } from './faces.js';
-import { MODEL, confirmed, newId, readable } from './catalog.js';
+import { confirmed, newId, readable } from './catalog.js';
 import { fromFile, isOurs, lookBack, mergeIn, name as nameFaceIn, revise, ruleOut, toFile, toXmp } from './album.js';
 import { readExif } from './exif.js';
 import { hashOf } from './sha256.js';

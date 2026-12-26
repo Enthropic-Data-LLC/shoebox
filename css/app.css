@@ -216,9 +216,13 @@ label.btn:hover, label.btn:focus-within { border-color: var(--accent); }
 .pbadge { font-size: 11px; color: var(--warn); min-height: 14px; }
 .pbadge.ok { color: var(--good); }
 .folder { margin-bottom: 16px; }
-.fsdialog.compare { width: min(980px, 96vw); }
+.fsdialog.compare { width: min(980px, 96vw); padding-top: 0; }
+/* the name and Close stay in view while the pictures scroll */
+.compare .fshead { position: sticky; top: 0; z-index: 3; margin: 0 -20px 12px; padding: 14px 20px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.compare #cmpLife { flex: 1; }
+.compare #cmpClose { flex: none; }
 .cmpcols { display: flex; gap: 18px; align-items: flex-start; }
-.cmpface { flex: none; width: 180px; display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; }
+.cmpface { flex: none; width: 180px; display: flex; flex-direction: column; gap: 8px; position: sticky; top: 64px; }
 .cmpface[hidden] { display: none; }
 .cmpface img { width: 180px; height: 180px; object-fit: cover; border-radius: 10px; }
 .cmpmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }

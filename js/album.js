@@ -10,7 +10,7 @@
 // `hash` is of the file's contents, so a picture keeps its tags when it's renamed or moved.
 // `at` is when the user last changed something: between two copies, the later one wins.
 
-import { MODEL, add, confirmed, cosine, doubt, likeness, usable } from './catalog.js';
+import { MODEL, add, confirmed, doubt, likeness, usable } from './catalog.js';
 import { parseDate } from './gedcom.js';
 
 export const FORMAT = 'shoebox-catalog';

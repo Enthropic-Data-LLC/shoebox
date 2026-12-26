@@ -84,6 +84,17 @@ test('tags are saved beside the pictures, found again, and the pictures never ch
   await al.locator('.why').click();
   assert.equal(await page.textContent('#cmpName'), 'Al Test');
   assert.equal(await page.locator('#cmpSure .ctile').count(), 1);
+  // Three ways out, none of which decides anything: Cancel, Close and a click outside.
+  const open = () => page.evaluate(() => document.getElementById('cmpDialog').open);
+  await page.mouse.click(300, (await page.locator('#cmpDialog').boundingBox()).y + 6);
+  assert.equal(await open(), true, 'a click on the popup itself leaves it open');
+  for (const leave of [() => page.click('#cmpCancel'), () => page.click('#cmpClose'), () => page.mouse.click(5, 5)]) {
+    if (!await open()) await al.locator('.why').click();
+    await leave();
+    assert.equal(await open(), false);
+  }
+  assert.equal(await al.count(), 1, 'still suggested');
+  await al.locator('.why').click();
   assert.equal(await page.evaluate(() => window.kinlens.state.anchors.size), 0, 'looking is not confirming');
   await page.click('#cmpYes');
   assert.equal(await page.evaluate(() => Object.values(window.kinlens.state.memory).flatMap((v) => v.faces).filter((x) => x.wait).length), 0, 'nothing left to ask');

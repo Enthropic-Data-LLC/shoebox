@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Enthropic Data LLC
 // A person's other pictures, beside the face being matched, to decide by eye.
 
-import { confirmed, cosine, usable } from './catalog.js';
+import { cosine, usable } from './catalog.js';
 import { bornText, idText } from './gedcom.js';
 import { ageLine, moved } from './ageorder.js';
 import { photos, preview, savePerson } from './folder.js';
@@ -54,7 +54,7 @@ export function renderCompare() {
   if (f) {
     $('cmpFaceImg').src = f.thumb;
     $('cmpFaceText').textContent = `Face ${now.face + 1} in this photo`;
-    $('cmpYes').hidden = $('cmpNo').hidden = settled;
+    $('cmpYes').hidden = $('cmpNo').hidden = $('cmpCancel').hidden = settled;
     $('cmpYes').textContent = `✓ This is ${p.given || p.name}`;
   }
   const like = (x) => (f?.embedding && usable(x) ? cosine(f.embedding, x.e) : null);
@@ -178,7 +178,15 @@ async function showWhole(id) {
 
 export function initCompare(hooks) {
   app = hooks;
-  $('cmpClose').addEventListener('click', () => $('cmpDialog').close());
+  for (const id of ['cmpClose', 'cmpCancel']) $(id).addEventListener('click', () => $('cmpDialog').close());
+  // A click outside the popup closes it too, if it also began outside (not a drag that ended there).
+  let outside = false;
+  const isOutside = (e) => {
+    const r = $('cmpDialog').getBoundingClientRect();
+    return e.target === $('cmpDialog') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+  };
+  $('cmpDialog').addEventListener('pointerdown', (e) => { outside = isOutside(e); });
+  $('cmpDialog').addEventListener('click', (e) => { if (outside && isOutside(e)) $('cmpDialog').close(); });
   $('cmpDialog').addEventListener('close', () => { endDrag(false); now = null; });
   initDrag();
   $('cmpYes').addEventListener('click', () => { const { face, pid } = now; $('cmpDialog').close(); app.confirm(face, pid); });

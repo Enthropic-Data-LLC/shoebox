@@ -6,7 +6,7 @@
 import { nameFace, ruleOutFace, savePreview, forgetPrint } from './folder.js';
 import { idOfKey } from './gedcom.js';
 import { detectFaces, faceThumb, loadModels, canFingerprint } from './faces.js';
-import { add, accept, assign, confirmed, doubt, drop, linkedPictures, matchFiles, nearestFirst, readable, waiting } from './catalog.js';
+import { add, accept, assign, doubt, drop, linkedPictures, matchFiles, nearestFirst, readable, waiting } from './catalog.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

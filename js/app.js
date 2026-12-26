@@ -215,7 +215,7 @@ function renderKnown() {
 const inlaws = () => document.querySelector('input[name=inlaws]:checked').value;
 const setInlaws = (v) => { document.querySelector(`input[name=inlaws][value=${v || 'date'}]`).checked = true; };
 
-let opening = 0;
+let opening = 0, photoUrl = '';
 async function loadPhoto(file) {
   const turn = ++opening; // if another picture is chosen meanwhile, this one gives way
   // What was typed for the last picture isn't about this one.
@@ -229,9 +229,9 @@ async function loadPhoto(file) {
   $('photoLabel').textContent = file.name;
   $('photoDrop').classList.add('done');
   $('work').hidden = false;
-  const url = URL.createObjectURL(file);
+  const last = photoUrl, url = photoUrl = URL.createObjectURL(file);
   try {
-    await new Promise((res, rej) => { state.img.onload = res; state.img.onerror = rej; state.img.src = url; });
+    await new Promise((res, rej) => { state.img.onload = res; state.img.onerror = rej; state.img.src = url; if (last) URL.revokeObjectURL(last); });
   } catch { if (turn === opening) alert(`${file.name} couldn't be opened as a picture.`); return; }
   const hash = await hashOf(file);
   if (turn !== opening) return;
@@ -698,9 +698,11 @@ $('overlay').addEventListener('click', (e) => {
 
 // Thorough search: adds enlarged tiles to find small faces; keeps faces already worked on.
 $('harderBtn').addEventListener('click', async () => {
+  const turn = opening;
   $('harderBtn').disabled = true;
   try {
-    const more = await detectFaces(state.img, setBusy, { thorough: true });
+    const more = await detectFaces(state.img, (text) => { if (turn === opening) setBusy(text); }, { thorough: true });
+    if (turn !== opening) return; // another picture was opened meanwhile: these faces aren't in it
     const overlaps = (a, b) => {
       const x = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]));
       const y = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
@@ -715,7 +717,11 @@ $('harderBtn').addEventListener('click', async () => {
     setBusy('');
     if (!added) { $('harderBtn').textContent = 'No more faces found'; }
     update();
-  } catch (e) { console.error(e); alert('Search failed: ' + e.message); setBusy(''); }
+  } catch (e) {
+    console.error(e);
+    if (turn !== opening) return;
+    alert('Search failed: ' + e.message); setBusy('');
+  }
 });
 
 // Draw a box for a face the detector missed.
@@ -751,14 +757,20 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.dr
     start = null; rect?.remove();
     if (box[2] < 8 || box[3] < 8) return;
     $('drawBtn').click(); // leave drawing mode
+    const turn = opening;
     setBusy('Reading that face…');
     try {
       const f = await analyzeBox(state.img, box);
+      if (turn !== opening) return; // another picture was opened meanwhile
       Object.assign(f, { id: newId(), thumb: faceThumb(state.img, f.box), weak: !readable(f) });
       state.faces.push(f);
       update();
       select(state.faces.length - 1, true);
-    } catch (err) { console.error(err); alert('Could not read that face: ' + err.message); }
+    } catch (err) {
+      console.error(err);
+      if (turn !== opening) return;
+      alert('Could not read that face: ' + err.message);
+    }
     setBusy('');
   });
 })();
