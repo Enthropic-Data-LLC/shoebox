@@ -435,7 +435,7 @@ export function matchFaces(faces, tree, ctx) {
     for (const c of r.candidates.slice(0, 6)) c.rel = relativeNotes(fi, c.person, joint.best, faces, people, anchors);
   }
 
-  return { occasion: ctx.occasion ? { type: ctx.occasion, events: occEvents.sort((x, y) => y.chance - x.chance) } : null, year: { ...year, grid: post.grid, given: prior.given, sharp: prior.sharp, anchoredBy: post.used, status: post.status }, results, placeCoord: coord, relative: relativeOrder(faces, ctx.strangers), jointYear: prior.sharp ? null : joint.year };
+  return { occasion: ctx.occasion ? { type: ctx.occasion, events: occEvents.sort((x, y) => y.chance - x.chance) } : null, year: { ...year, grid: post.grid, given: prior.given, sharp: prior.sharp, anchoredBy: post.used, status: post.status }, results, placeCoord: coord, relative: relativeOrder(faces, ctx.strangers, anchors, people), jointYear: prior.sharp ? null : joint.year };
 }
 
 // ---------- relative ages ----------
@@ -578,14 +578,43 @@ function relativeNotes(fi, p, best, faces, people, anchors) {
   return out;
 }
 
-// Faces ordered oldest to youngest by their readings, with gaps (years) from the oldest.
-function relativeOrder(faces, strangers = new Set()) {
-  const pts = faces.map((f, i) => ({ i, pt: faceAgePoint(f) })).filter((x) => x.pt && !strangers.has(x.i));
-  pts.sort((a, b) => b.pt.mid - a.pt.mid);
+// Everyone from oldest to youngest, with gaps (years) from the oldest. People identified go by their
+// birth dates, not by how old they look; the other faces are placed around them by their readings.
+// `known`: from a birth date. `clash`: index of the face of someone younger whom they look clearly
+// younger than: a poor reading, or a wrong name.
+export function relativeOrder(faces, strangers = new Set(), anchors = new Map(), people = new Map()) {
+  // Undo the typical squeeze towards 35 for automatic readings, so gaps read as real years.
+  const looks = (pt) => (pt.manual ? pt.mid : 35 + (pt.mid - 35) / COMPRESS);
+  const pts = faces.map((f, i) => {
+    const birth = people.get(anchors.get(i))?.birth;
+    return { i, pt: faceAgePoint(f), birth: birth && birth.sd <= 5 ? birth : null };
+  }).filter((x) => (x.pt || x.birth) && !strangers.has(x.i));
   if (!pts.length) return [];
-  const top = pts[0].pt.mid;
-  // Undo the typical squeeze for automatic readings so gaps read as real years.
-  return pts.map((x) => ({ face: x.i, gap: (top - x.pt.mid) / (x.pt.manual ? 1 : COMPRESS), sd: x.pt.sd }));
+  // Known people show how far this photo's readings are off: shift everyone else by the same.
+  const both = pts.filter((x) => x.birth && x.pt);
+  let w = 0, shift = 0;
+  for (const x of both) { const v = 1 / (x.pt.sd ** 2 + x.birth.sd ** 2 + 1); w += v; shift += v * (-x.birth.mid - looks(x.pt)); }
+  const known = pts.filter((x) => x.birth);
+  // Nobody known has a readable face: there's nothing to place the others by.
+  if (known.length && !w) return known.length > 1 ? place(known.map((x) => ({ ...x, at: -x.birth.mid }))) : [];
+  shift = w ? shift / w : 0;
+  for (const x of pts) x.at = x.birth ? -x.birth.mid : looks(x.pt) + shift;
+  return place(pts);
+
+  function place(list) {
+    list.sort((a, b) => b.at - a.at);
+    return list.map((x) => ({ face: x.i, gap: list[0].at - x.at, sd: x.birth ? x.birth.sd : x.pt.sd, known: !!x.birth, clash: clashOf(x) }));
+  }
+  function clashOf(x) {
+    if (!x.birth || !x.pt) return null;
+    let worst = null;
+    for (const y of both) {
+      const real = y.birth.mid - x.birth.mid, seen = looks(x.pt) - looks(y.pt); // x older than y by
+      const z = Math.abs(seen - real) / Math.hypot(x.pt.sd, y.pt.sd, x.birth.sd, y.birth.sd);
+      if (real >= 8 && seen < -3 && z > 1.5 && (!worst || z > worst.z)) worst = { face: y.i, z };
+    }
+    return worst ? worst.face : null;
+  }
 }
 
 function coarsen(grid, max) {

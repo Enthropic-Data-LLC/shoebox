@@ -516,10 +516,15 @@ function renderRelative() {
   const chips = rel.map((x, k) => {
     const n = faceName(x.face);
     const name = n && n.text !== 'not in tree' ? ` ${esc(n.text)}` : '';
-    const gap = k === 0 ? 'oldest' : Math.round(x.gap) < 3 ? 'about the same' : `~${Math.round(x.gap)} yrs younger`;
+    // From two birth dates the gap is a fact; otherwise it's rough.
+    const n0 = Math.round(x.gap), fact = x.known && rel[0].known;
+    const gap = k === 0 ? 'oldest' : fact ? (n0 < 1 ? 'same age' : `${n0} ${n0 === 1 ? 'yr' : 'yrs'} younger`) : n0 < 3 ? 'about the same' : `~${n0} yrs younger`;
     return `<button type="button" class="relchip" data-i="${x.face}"><b>${x.face + 1}</b>${name} <span class="note">${gap}</span></button>`;
   }).join('<span class="relarrow">›</span>');
-  el.innerHTML = `<strong>Relative ages</strong> <span class="note">(faces compared with each other; gaps are rough)</span><div class="relrow">${chips}</div>`;
+  const known = rel.filter((x) => x.known).length;
+  const how = known === rel.length ? 'from their birth dates' : known ? 'birth dates for the people identified; other gaps are rough' : 'faces compared with each other; gaps are rough';
+  const odd = rel.filter((x) => x.clash != null).map((x) => `<div class="note">${esc(faceName(x.face).text)} looks younger here than ${esc(faceName(x.clash).text)}, but was born earlier. Old photos often fool the age reading; check the names if it surprises you.</div>`).join('');
+  el.innerHTML = `<strong>Relative ages</strong> <span class="note">(${how})</span><div class="relrow">${chips}</div>${odd}`;
 }
 
 // "What the photo tells us": date range, firm limits, likely place and occasion, each with

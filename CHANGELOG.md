@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Relative ages use birth dates** for the people identified. Before, a mother could be listed as younger
+  than her son because of how the faces looked. Other faces are now placed around the known ones.
 - **Married-in family.** Once someone in the photo is confirmed, their in-laws are suggested only from
   about the time of the marriage that joined the families, even if the photo's date is a guess. A switch
   beside the date can include them always, or leave them out and suggest only blood relatives.

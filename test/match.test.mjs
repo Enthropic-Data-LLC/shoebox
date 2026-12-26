@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseGedcom } from '../js/gedcom.js';
-import { matchFaces, parseAgeRange, ageRange } from '../js/match.js';
+import { matchFaces, parseAgeRange, ageRange, relativeOrder } from '../js/match.js';
 import { photoFacts } from '../js/facts.js';
 
 const tree = parseGedcom(readFileSync(new URL('./fixtures/sample.ged', import.meta.url), 'utf8'));
@@ -80,4 +80,23 @@ test('someone already named in other pictures stands out in a big tree, if the f
   assert.ok(run(60) > 0.4, `fits: ${run(60)}`);
   assert.ok(run(4) < 0.2, `only a family likeness: ${run(4)}`);
   assert.ok(run(0.2) < 0.02, `does not fit: ${run(0.2)}`);
+});
+
+test('relative ages: birth dates beat how old people look', () => {
+  // Edith (born 1898) reads 30; her son George (born 1923) reads 41.
+  const edith = byName('Edith Marsh'), george = byName('George Hollis');
+  const f = (age) => ({ age, quality: 1 });
+  const two = new Map([[0, edith.id], [1, george.id]]);
+  const r = relativeOrder([f(30), f(41)], new Set(), two, tree.people);
+  assert.deepEqual(r.map((x) => [x.face, Math.round(x.gap), x.known]), [[0, 0, true], [1, 25, true]]);
+  assert.equal(r[0].clash, 1, 'and says the faces look the other way round');
+  assert.equal(relativeOrder([f(60), f(35)], new Set(), two, tree.people)[0].clash, null);
+  // An unidentified child is still the youngest, placed around them by looks.
+  const three = relativeOrder([f(30), f(41), f(6)], new Set(), two, tree.people);
+  assert.deepEqual(three.map((x) => x.face), [0, 1, 2]);
+  assert.equal(three[2].known, false);
+  // Nobody identified: as before.
+  assert.deepEqual(relativeOrder([f(20), f(60)]).map((x) => [x.face, Math.round(x.gap)]), [[1, 0], [0, 50]]);
+  // Known by date though the face couldn't be read.
+  assert.deepEqual(relativeOrder([{}, {}], new Set(), two, tree.people).map((x) => x.face), [0, 1]);
 });
