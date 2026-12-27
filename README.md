@@ -142,6 +142,10 @@ The page has a short guide built in ("How to use Shoebox"). In brief:
 Delete these files and the folder is as it was. Pictures are recognised by their contents, so renaming or
 moving one inside the folder keeps its tags in the catalog; the `.xmp` file has to be moved with it.
 
+**Back up the whole folder, not just the pictures.** Only `shoebox-catalog.json` can bring your work back:
+Shoebox doesn't read tags from the `.xmp` files. A backup made by your family tree program may leave both
+out. A Gramps `.gpkg`, for example, holds the tree and the pictures it uses, but not these files.
+
 ### How sure is it?
 
 Shoebox gives chances, not answers. "Fairly sure" means the 90% range is within about 8 years;
